@@ -1,0 +1,18 @@
+[package]
+name = "diskmark-cli"
+description = "Command-line disk benchmark for macOS (DiskMark)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[[bin]]
+name = "diskmark"
+path = "src/main.rs"
+
+[dependencies]
+diskmark-core = { path = "../diskmark-core" }
+clap = { version = "4", features = ["derive"] }
+serde_json.workspace = true
+libc.workspace = true

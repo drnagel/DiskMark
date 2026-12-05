@@ -1,0 +1,15 @@
+[package]
+name = "diskmark-core"
+description = "Disk benchmark engine for macOS, used by DiskMark"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+serde.workspace = true
+libc.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true

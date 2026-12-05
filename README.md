@@ -22,11 +22,42 @@ design: a Rust engine, a command-line tool and, later, a native SwiftUI app.
 | Phase | What | Status |
 |---|---|---|
 | 1 | Rust engine + `diskmark` command-line tool | ✅ Working |
-| 2 | FFI + native SwiftUI app with a CrystalDiskMark-style window | Planned |
+| 2 | FFI + native SwiftUI app with a CrystalDiskMark-style window | ✅ Released (see [Download](#download)) |
 | 3 | Mix test, temperature while testing (via DiskInfoMac's engine), more units | Planned |
 | 4 | Copy / save as image, history, Spanish, signed and notarized release | Planned |
 
 See [docs/ROADMAP.md](docs/ROADMAP.md).
+
+## Download
+
+Get **DiskMark.zip** from the [latest release](https://github.com/drnagel/DiskMark/releases/latest)
+(macOS 13 or later, Apple Silicon and Intel), unzip it and move **DiskMark.app** to
+Applications. The app is not notarized yet, so the first time, right-click it and choose
+**Open** (or run `xattr -dr com.apple.quarantine /Applications/DiskMark.app`).
+
+The latest version is always at
+`https://github.com/drnagel/DiskMark/releases/latest/download/DiskMark.zip`, with its SHA-256 in
+`DiskMark.zip.sha256`.
+
+## The app
+
+One window, laid out like CrystalDiskMark:
+
+- **All** runs every test; each green button runs only its test. While a test runs, its
+  button turns into a red **Stop** button.
+- Menus at the top: number of runs (1–9), test size (16 MiB–64 GiB), volume (with how full
+  it is) and unit (MB/s, GB/s, IOPS, μs).
+- **Read** and **Write** columns with large numbers and a meter bar (logarithmic scale). The
+  cell being measured is outlined and shows the progress of the current run; the window
+  title shows the test, the direction and the run ("RND4K Q1T1 [Read] (3/5)").
+- A comment line, included when results are copied.
+- **Settings** menu: test data (random / all 0x00), profile (Default, Peak, Real World),
+  NVMe SSD, mode (read & write, read only, write only), measure time and interval time.
+- **Edit → Copy Results** (⇧⌘C) and **File → Save Results...** (⌘S) give the
+  CrystalDiskMark-style text report of everything in the window.
+
+The volume list updates when drives are connected or ejected. The startup disk is tested in
+your home folder; other volumes at their top level.
 
 ## The `diskmark` command
 
@@ -123,7 +154,13 @@ Requires Rust 1.80 or newer, on macOS.
 cargo build --release
 ./target/release/diskmark --help
 cargo test
+scripts/build-app.sh          # builds dist/DiskMark.app (needs Xcode or the Swift toolchain)
+open dist/DiskMark.app
 ```
+
+`scripts/build-app.sh --universal` builds for Apple Silicon and Intel (needs
+`rustup target add x86_64-apple-darwin`). The app is signed ad hoc; the first time, open it
+with right-click → Open.
 
 ## Layout
 
@@ -131,6 +168,9 @@ cargo test
 |---|---|
 | `crates/diskmark-core` | Benchmark engine: test definitions, test file, I/O workers, reports |
 | `crates/diskmark-cli` | The `diskmark` command |
+| `crates/diskmark-ffi` | C interface for the app (JSON in and out, progress callback, cancellation) |
+| `app/` | SwiftUI app (Swift package) |
+| `scripts/` | App build script and icon generator |
 
 ## License
 

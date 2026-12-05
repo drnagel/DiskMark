@@ -1,0 +1,5 @@
+module CDiskMark [system] {
+    header "../../../crates/diskmark-ffi/include/diskmark.h"
+    link "diskmark_ffi"
+    export *
+}

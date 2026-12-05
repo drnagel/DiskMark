@@ -8,7 +8,7 @@ use std::sync::{Condvar, Mutex};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::buffer::{AlignedBuf, Rng};
 use crate::config::{BenchmarkConfig, DataPattern};
@@ -24,7 +24,7 @@ const SPACE_MARGIN: u64 = 64 * MIB;
 const WORKER_STACK: usize = 128 * 1024;
 
 /// Result of one run (or the best run) of a test in one direction.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct Measurement {
     pub bytes: u64,
     pub ops: u64,
@@ -59,7 +59,7 @@ impl Measurement {
 }
 
 /// Results of one test in both directions (a row of CrystalDiskMark's window).
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct TestResult {
     pub spec: TestSpec,
     pub read: Option<Measurement>,
@@ -75,7 +75,7 @@ impl TestResult {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct BenchmarkResult {
     pub config: BenchmarkConfig,
     pub volume: VolumeInfo,
@@ -85,8 +85,9 @@ pub struct BenchmarkResult {
     pub duration_secs: f64,
 }
 
-/// Progress reported while the benchmark runs.
-#[derive(Debug, Clone, Copy, PartialEq)]
+/// Progress reported while the benchmark runs. Serializes as `{"type": "preparing", ...}`.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
 pub enum Event {
     /// Creating the test file.
     Preparing { written: u64, total: u64 },

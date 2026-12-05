@@ -1,0 +1,67 @@
+name: Release
+
+# Pushing a tag such as v0.2.0 builds the universal app and publishes a GitHub release
+# with two assets under stable names, so installers can always use
+#   https://github.com/<owner>/DiskMark/releases/latest/download/DiskMark.zip
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  release:
+    name: Build and publish
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin, x86_64-apple-darwin
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Check that the tag matches Cargo.toml
+        run: |
+          version="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n1)"
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "Tag $GITHUB_REF_NAME does not match Cargo.toml version $version" >&2
+            exit 1
+          fi
+
+      - run: cargo test --all
+
+      - name: Build universal app and zip
+        run: scripts/build-app.sh --universal --zip
+
+      - name: Verify the bundle
+        run: |
+          codesign --verify --deep --strict dist/DiskMark.app
+          lipo -archs dist/DiskMark.app/Contents/MacOS/DiskMark
+          (cd dist && shasum -a 256 -c DiskMark.zip.sha256)
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha="$(cut -d' ' -f1 dist/DiskMark.zip.sha256)"
+          cat > notes.md <<EOF
+          DiskMark ${GITHUB_REF_NAME} for macOS 13 or later (Apple Silicon and Intel).
+
+          ## Install
+          1. Download **DiskMark.zip** and unzip it.
+          2. Move **DiskMark.app** to your Applications folder.
+          3. The app is not notarized yet, so the first time, right-click it and choose **Open**
+             (or run \`xattr -dr com.apple.quarantine /Applications/DiskMark.app\`).
+
+          SHA-256 of DiskMark.zip: \`${sha}\`
+
+          See the [README](https://github.com/${GITHUB_REPOSITORY}#readme) for how it measures and its limitations.
+          EOF
+          gh release create "$GITHUB_REF_NAME" \
+            dist/DiskMark.zip dist/DiskMark.zip.sha256 \
+            --title "DiskMark ${GITHUB_REF_NAME}" \
+            --notes-file notes.md

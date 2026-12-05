@@ -64,11 +64,15 @@ pub fn volume_info(path: &Path) -> Result<VolumeInfo, Error> {
             io::Error::last_os_error(),
         ));
     }
+    Ok(from_statfs(&st))
+}
+
+fn from_statfs(st: &libc::statfs) -> VolumeInfo {
     let mount_point = c_chars(&st.f_mntonname);
     let block = st.f_bsize as u64;
     // The startup disk's user data lives on a separate "Data" volume; Finder shows it under
     // the system volume's name ("Macintosh HD"), so use that.
-    let name_source = if mount_point == "/System/Volumes/Data" {
+    let name_source = if mount_point == DATA_VOLUME {
         "/"
     } else {
         mount_point.as_str()
@@ -79,14 +83,92 @@ pub fn volume_info(path: &Path) -> Result<VolumeInfo, Error> {
             .map(|n| n.to_string_lossy().into_owned())
             .unwrap_or_else(|| mount_point.clone())
     });
-    Ok(VolumeInfo {
+    VolumeInfo {
         name,
         device: c_chars(&st.f_mntfromname),
         fs_type: c_chars(&st.f_fstypename),
         total_bytes: st.f_blocks.saturating_mul(block),
         free_bytes: st.f_bavail.saturating_mul(block),
         mount_point,
-    })
+    }
+}
+
+const DATA_VOLUME: &str = "/System/Volumes/Data";
+const MNT_RDONLY: u32 = 0x0000_0001;
+const MNT_DONTBROWSE: u32 = 0x0010_0000;
+
+/// A volume that can be tested, for the app's volume menu.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TestableVolume {
+    pub volume: VolumeInfo,
+    /// Folder where the test file is created: the home folder for the startup disk (its
+    /// root is read-only), the mount point for other volumes.
+    pub target_dir: String,
+    pub is_startup: bool,
+    /// Whether the current user can create files in `target_dir`.
+    pub writable: bool,
+}
+
+/// Lists the mounted volumes a user would want to test: the startup disk first, then the
+/// others by name. System volumes (VM, Preboot, Recovery…), read-only and hidden volumes
+/// are left out.
+pub fn list_volumes() -> Result<Vec<TestableVolume>, Error> {
+    // SAFETY: the first call returns the count; the second fills a buffer of that size.
+    let count = unsafe { libc::getfsstat(std::ptr::null_mut(), 0, libc::MNT_NOWAIT) };
+    if count < 0 {
+        return Err(Error::io("cannot list volumes", io::Error::last_os_error()));
+    }
+    let mut buf: Vec<libc::statfs> = vec![unsafe { std::mem::zeroed() }; count as usize + 8];
+    let size = (buf.len() * std::mem::size_of::<libc::statfs>()) as libc::c_int;
+    let n = unsafe { libc::getfsstat(buf.as_mut_ptr(), size, libc::MNT_NOWAIT) };
+    if n < 0 {
+        return Err(Error::io("cannot list volumes", io::Error::last_os_error()));
+    }
+    buf.truncate(n as usize);
+
+    let home = std::env::var("HOME").unwrap_or_default();
+    let mut out = Vec::new();
+    for st in &buf {
+        let mount = c_chars(&st.f_mntonname);
+        let fs = c_chars(&st.f_fstypename);
+        let flags = st.f_flags;
+        let is_data = mount == DATA_VOLUME;
+        if !is_data
+            && (mount == "/"
+                || mount.starts_with("/System/Volumes/")
+                || matches!(fs.as_str(), "devfs" | "autofs" | "nullfs" | "lifs")
+                || flags & MNT_DONTBROWSE != 0
+                || flags & MNT_RDONLY != 0)
+        {
+            continue;
+        }
+        let target_dir = if is_data && !home.is_empty() {
+            home.clone()
+        } else {
+            mount.clone()
+        };
+        out.push(TestableVolume {
+            volume: from_statfs(st),
+            writable: is_writable(&target_dir),
+            target_dir,
+            is_startup: is_data,
+        });
+    }
+    out.sort_by(|a, b| {
+        b.is_startup.cmp(&a.is_startup).then_with(|| {
+            a.volume
+                .name
+                .to_lowercase()
+                .cmp(&b.volume.name.to_lowercase())
+        })
+    });
+    Ok(out)
+}
+
+fn is_writable(dir: &str) -> bool {
+    CString::new(dir)
+        .map(|c| unsafe { libc::access(c.as_ptr(), libc::W_OK) } == 0)
+        .unwrap_or(false)
 }
 
 fn c_chars(buf: &[c_char]) -> String {
@@ -175,6 +257,18 @@ mod tests {
         assert!(!v.name.is_empty());
         let data = volume_info(Path::new("/System/Volumes/Data")).unwrap();
         assert_eq!(data.name, v.name);
+    }
+
+    #[test]
+    fn lists_startup_volume_first() {
+        let list = list_volumes().unwrap();
+        let first = list.first().expect("at least the startup disk");
+        assert!(first.is_startup);
+        assert_eq!(first.volume.mount_point, DATA_VOLUME);
+        assert!(first.writable);
+        assert!(list
+            .iter()
+            .all(|v| !v.volume.mount_point.starts_with("/System/Volumes/VM")));
     }
 
     #[test]

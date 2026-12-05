@@ -9,7 +9,7 @@
 - Progress events and a cancel flag (ready for the app).
 - CrystalDiskMark-style text report, results grid, JSON.
 
-## Phase 2 — the app
+## Phase 2 — the app ✅
 
 - `diskmark-ffi` crate (C ABI, JSON in/out, progress callback), as in DiskInfoMac.
 - SwiftUI window in the CrystalDiskMark layout: green test buttons on the left, Read / Write

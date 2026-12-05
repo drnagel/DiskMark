@@ -38,4 +38,4 @@ pub use engine::{run, BenchmarkResult, Event, Measurement, TestResult};
 pub use error::Error;
 pub use report::Unit;
 pub use spec::{Access, Direction, Profile, TestSpec};
-pub use volume::VolumeInfo;
+pub use volume::{list_volumes, TestableVolume, VolumeInfo};

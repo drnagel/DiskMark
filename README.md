@@ -1,46 +1,83 @@
-# DiskMark
+<p align="center">
+  <img src="docs/images/icon.png" width="128" height="128" alt="DiskMark icon">
+</p>
 
-**A free, open-source disk benchmark for macOS, inspired by CrystalDiskMark.**
+<h1 align="center">DiskMark</h1>
 
-DiskMark measures how fast a drive reads and writes, with the same tests CrystalDiskMark
-uses on Windows (`SEQ1M Q8T1`, `SEQ1M Q1T1`, `RND4K Q32T1`, `RND4K Q1T1`), so results are
-easy to understand and to compare. It works with any mounted volume: the internal SSD,
-external USB / Thunderbolt drives, SD cards and network shares.
+<p align="center">
+  <b>A free, open-source disk benchmark for macOS, inspired by CrystalDiskMark.</b><br>
+  Sequential and random read / write speed of any drive, in one simple window.
+</p>
 
-It is the sister project of [DiskInfoMac](https://github.com/drnagel/DiskInfoMac) and follows the same
-design: a Rust engine, a command-line tool and, later, a native SwiftUI app.
+<p align="center">
+  <a href="https://github.com/drnagel/DiskMark/releases/latest"><img src="https://img.shields.io/github/v/release/drnagel/DiskMark?label=release&color=2ea043" alt="Latest release"></a>
+  <a href="https://github.com/drnagel/DiskMark/releases"><img src="https://img.shields.io/github/downloads/drnagel/DiskMark/total?color=2ea043" alt="Downloads"></a>
+  <a href="https://github.com/drnagel/DiskMark/actions/workflows/ci.yml"><img src="https://github.com/drnagel/DiskMark/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <img src="https://img.shields.io/badge/macOS-13%2B-black?logo=apple" alt="macOS 13 or later">
+  <img src="https://img.shields.io/badge/Apple%20Silicon%20%7C%20Intel-universal-555" alt="Universal app">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT License"></a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/drnagel/DiskMark/releases/latest/download/DiskMark.dmg"><b>⬇️ Download DiskMark.dmg</b></a>
+  &nbsp;·&nbsp;
+  <a href="https://github.com/drnagel/DiskMark/releases/latest/download/DiskMark.zip">ZIP</a>
+  &nbsp;·&nbsp;
+  <a href="https://github.com/drnagel/DiskMark/releases">All releases</a>
+</p>
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/images/light.png" alt="DiskMark in light mode with the NVMe SSD tests"></td>
+    <td width="50%"><img src="docs/images/dark.png" alt="DiskMark in dark mode with the default tests"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>Light mode · NVMe SSD tests</sub></td>
+    <td align="center"><sub>Dark mode · default tests</sub></td>
+  </tr>
+</table>
+
+## ✨ Highlights
+
+|  |  |
+|---|---|
+| 🟩 **The CrystalDiskMark layout** | Green test buttons, big Read / Write numbers and a meter bar per test. |
+| 🧪 **The same tests** | `SEQ1M Q8T1`, `SEQ1M Q1T1`, `RND4K Q32T1`, `RND4K Q1T1`, plus NVMe SSD, Peak and Real World profiles. |
+| 💽 **Any volume** | Internal SSD, USB / Thunderbolt drives, SD cards and network shares. No administrator rights. |
+| 🎯 **Honest numbers** | No page cache (`F_NOCACHE`), writes flushed to the drive with `F_FULLFSYNC`, best of N runs. |
+| 📋 **Shareable results** | Copy or save a CrystalDiskMark-style text report, with your comment. |
+| ⌨️ **Command-line tool too** | `diskmark` for scripts, with text, report and JSON output. |
+| 🧹 **Leaves nothing behind** | The test file is hidden from Spotlight and Time Machine and always deleted, even after Stop or Ctrl-C. |
 
 > [!NOTE]
 > DiskMark is an independent project. It is **not affiliated with, endorsed by or
 > derived from the binaries of CrystalDiskMark** or Crystal Dew World. It does not use
-> DiskSpd; it has its own I/O engine for macOS.
+> DiskSpd; it has its own I/O engine for macOS. Sister project of
+> [DiskInfoMac](https://github.com/drnagel/DiskInfoMac), the CrystalDiskInfo-style health monitor.
 
----
+## 📦 Install
 
-## Project status
+1. Download **[DiskMark.dmg](https://github.com/drnagel/DiskMark/releases/latest/download/DiskMark.dmg)**
+   (macOS 13 or later, Apple Silicon and Intel).
+2. Open it and drag **DiskMark** onto **Applications**.
+3. The app is not notarized yet, so the first time, right-click it and choose **Open**, or run:
 
-| Phase | What | Status |
-|---|---|---|
-| 1 | Rust engine + `diskmark` command-line tool | ✅ Working |
-| 2 | FFI + native SwiftUI app with a CrystalDiskMark-style window | ✅ Released (see [Download](#download)) |
-| 3 | Mix test, temperature while testing (via DiskInfoMac's engine), more units | Planned |
-| 4 | Copy / save as image, history, Spanish, signed and notarized release | Planned |
+   ```bash
+   xattr -dr com.apple.quarantine /Applications/DiskMark.app
+   ```
 
-See [docs/ROADMAP.md](docs/ROADMAP.md).
+<details>
+<summary>Stable download links (for installers and scripts)</summary>
 
-## Download
+The latest version is always at these addresses, each with its SHA-256 in a `.sha256` file of
+the same name:
 
-Get **DiskMark.dmg** from the [latest release](https://github.com/drnagel/DiskMark/releases/latest)
-(macOS 13 or later, Apple Silicon and Intel), open it and drag **DiskMark** onto
-**Applications**. A **DiskMark.zip** with the same app is there too. The app is not notarized yet, so the first time, right-click it and choose
-**Open** (or run `xattr -dr com.apple.quarantine /Applications/DiskMark.app`).
+- `https://github.com/drnagel/DiskMark/releases/latest/download/DiskMark.dmg`
+- `https://github.com/drnagel/DiskMark/releases/latest/download/DiskMark.zip`
 
-The latest version is always at
-`https://github.com/drnagel/DiskMark/releases/latest/download/DiskMark.dmg` and
-`https://github.com/drnagel/DiskMark/releases/latest/download/DiskMark.zip`, each with its
-SHA-256 in a `.sha256` file of the same name.
+</details>
 
-## The app
+## 🖥️ The app
 
 One window, laid out like CrystalDiskMark:
 
@@ -60,7 +97,7 @@ One window, laid out like CrystalDiskMark:
 The volume list updates when drives are connected or ejected. The startup disk is tested in
 your home folder; other volumes at their top level.
 
-## The `diskmark` command
+## ⌨️ The `diskmark` command
 
 ```text
 $ diskmark                         # test the startup disk (your home folder)
@@ -94,7 +131,10 @@ No administrator rights are needed. Ctrl-C cancels and deletes the test file.
 | Peak | SEQ1M Q8T1, RND4K Q32T1 | SEQ1M Q8T1, RND4K Q32T16 |
 | Real World | SEQ1M Q1T1, RND4K Q1T1 | same |
 
-## How it measures
+## 🔬 How it measures
+
+<details>
+<summary>The test file, the order of the tests and the macOS details</summary>
 
 1. A test file of the chosen size is created in a hidden folder (`.diskmark-<pid>`) inside
    the target folder. That folder is excluded from Spotlight and Time Machine. The file is
@@ -118,7 +158,9 @@ macOS details:
 - **Units.** MB/s = 1,000,000 bytes/s; sizes are binary (1 GiB = 1024³ bytes). Latency is the
   mean time per request in microseconds.
 
-## Limitations
+</details>
+
+## ⚠️ Limitations
 
 - **Results are not identical to CrystalDiskMark on Windows.** The operating system, file
   system and I/O stack are different, and queue depth is emulated with threads. Numbers are
@@ -147,7 +189,10 @@ macOS details:
   Intel Macs use 4 KiB pages and should not show this. Running `--test rnd16k-q1t1` shows
   the drive's small-block write speed without this effect.
 
-## Building
+## 🛠️ Building
+
+<details>
+<summary>Build the command, the app and the release files from source</summary>
 
 Requires Rust 1.80 or newer, on macOS.
 
@@ -164,7 +209,20 @@ open dist/DiskMark.app
 with right-click → Open. `--zip` and `--dmg` also write `dist/DiskMark.zip` and
 `dist/DiskMark.dmg`, as published in the releases.
 
-## Layout
+</details>
+
+## 🗺️ Project status
+
+| Phase | What | Status |
+|---|---|---|
+| 1 | Rust engine + `diskmark` command-line tool | ✅ Done |
+| 2 | Native SwiftUI app with a CrystalDiskMark-style window | ✅ Released |
+| 3 | Mix test, drive temperature while testing (via DiskInfoMac's engine), warnings | Planned |
+| 4 | Save as image, history, Spanish, signed and notarized release | Planned |
+
+Details in [docs/ROADMAP.md](docs/ROADMAP.md).
+
+## 📁 Layout
 
 | Path | What |
 |---|---|
@@ -174,6 +232,6 @@ with right-click → Open. `--zip` and `--dmg` also write `dist/DiskMark.zip` an
 | `app/` | SwiftUI app (Swift package) |
 | `scripts/` | App build script and icon generator |
 
-## License
+## 📄 License
 
 MIT. See [LICENSE](LICENSE).

@@ -39,7 +39,7 @@
 
 ## ✨ Highlights
 
-|  |  |
+| Feature | What it does |
 |---|---|
 | 🟩 **The CrystalDiskMark layout** | Green test buttons, big Read / Write numbers and a meter bar per test. |
 | 🧪 **The same tests** | `SEQ1M Q8T1`, `SEQ1M Q1T1`, `RND4K Q32T1`, `RND4K Q1T1`, plus NVMe SSD, Peak and Real World profiles. |

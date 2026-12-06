@@ -4,22 +4,25 @@
 #   2. the SwiftUI app (app/), linked against it,
 #   3. the app bundle with Info.plist and a generated icon, ad-hoc signed.
 #
-# Usage: scripts/build-app.sh [--debug] [--universal] [--zip]
+# Usage: scripts/build-app.sh [--debug] [--universal] [--zip] [--dmg]
 #   --debug      debug build (default: release)
 #   --universal  Apple Silicon + Intel binary (needs: rustup target add x86_64-apple-darwin)
 #   --zip        also write dist/DiskMark.zip and dist/DiskMark.zip.sha256
+#   --dmg        also write dist/DiskMark.dmg and dist/DiskMark.dmg.sha256
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 CONFIG="release"
 UNIVERSAL=0
 ZIP=0
+DMG=0
 for arg in "$@"; do
     case "$arg" in
         --debug) CONFIG="debug" ;;
         --universal) UNIVERSAL=1 ;;
         --zip) ZIP=1 ;;
-        -h|--help) sed -n '2,11p' "$0"; exit 0 ;;
+        --dmg) DMG=1 ;;
+        -h|--help) sed -n '2,12p' "$0"; exit 0 ;;
         *) echo "error: unknown option $arg" >&2; exit 64 ;;
     esac
 done
@@ -98,6 +101,22 @@ if [[ $ZIP == 1 ]]; then
     ditto -c -k --keepParent "$APP" "$ZIP_PATH"
     (cd "$ROOT/dist" && shasum -a 256 DiskMark.zip > DiskMark.zip.sha256)
     echo "    $(cat "$ZIP_PATH.sha256")"
+fi
+
+if [[ $DMG == 1 ]]; then
+    echo "==> Making disk image"
+    DMG_PATH="$ROOT/dist/DiskMark.dmg"
+    STAGE="$(mktemp -d)"
+    trap 'rm -rf "$STAGE"' EXIT
+    rm -f "$DMG_PATH" "$DMG_PATH.sha256"
+    # The app next to a link to /Applications, so it can be dragged across.
+    ditto "$APP" "$STAGE/DiskMark.app"
+    ln -s /Applications "$STAGE/Applications"
+    VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Contents/Info.plist")"
+    hdiutil create -quiet -volname "DiskMark $VERSION" -srcfolder "$STAGE" \
+        -fs HFS+ -format UDZO -imagekey zlib-level=9 -ov "$DMG_PATH"
+    (cd "$ROOT/dist" && shasum -a 256 DiskMark.dmg > DiskMark.dmg.sha256)
+    echo "    $(cat "$DMG_PATH.sha256")"
 fi
 
 echo "==> Done: $APP"

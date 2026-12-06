@@ -1,8 +1,9 @@
 name: Release
 
 # Pushing a tag such as v0.2.0 builds the universal app and publishes a GitHub release
-# with two assets under stable names, so installers can always use
+# with a zip and a disk image (plus their checksums) under stable names, so installers can use
 #   https://github.com/<owner>/DiskMark/releases/latest/download/DiskMark.zip
+#   https://github.com/<owner>/DiskMark/releases/latest/download/DiskMark.dmg
 on:
   push:
     tags: ["v*"]
@@ -34,34 +35,39 @@ jobs:
 
       - run: cargo test --all
 
-      - name: Build universal app and zip
-        run: scripts/build-app.sh --universal --zip
+      - name: Build universal app, zip and disk image
+        run: scripts/build-app.sh --universal --zip --dmg
 
       - name: Verify the bundle
         run: |
           codesign --verify --deep --strict dist/DiskMark.app
           lipo -archs dist/DiskMark.app/Contents/MacOS/DiskMark
-          (cd dist && shasum -a 256 -c DiskMark.zip.sha256)
+          (cd dist && shasum -a 256 -c DiskMark.zip.sha256 DiskMark.dmg.sha256)
+          hdiutil verify dist/DiskMark.dmg
 
       - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           sha="$(cut -d' ' -f1 dist/DiskMark.zip.sha256)"
+          dmg_sha="$(cut -d' ' -f1 dist/DiskMark.dmg.sha256)"
           cat > notes.md <<EOF
           DiskMark ${GITHUB_REF_NAME} for macOS 13 or later (Apple Silicon and Intel).
 
           ## Install
-          1. Download **DiskMark.zip** and unzip it.
-          2. Move **DiskMark.app** to your Applications folder.
+          1. Download **DiskMark.dmg**, open it and drag **DiskMark** onto **Applications**
+             (or download **DiskMark.zip**, unzip it and move **DiskMark.app** to Applications).
+          2. Eject the disk image.
           3. The app is not notarized yet, so the first time, right-click it and choose **Open**
              (or run \`xattr -dr com.apple.quarantine /Applications/DiskMark.app\`).
 
+          SHA-256 of DiskMark.dmg: \`${dmg_sha}\`
           SHA-256 of DiskMark.zip: \`${sha}\`
 
           See the [README](https://github.com/${GITHUB_REPOSITORY}#readme) for how it measures and its limitations.
           EOF
           gh release create "$GITHUB_REF_NAME" \
+            dist/DiskMark.dmg dist/DiskMark.dmg.sha256 \
             dist/DiskMark.zip dist/DiskMark.zip.sha256 \
             --title "DiskMark ${GITHUB_REF_NAME}" \
             --notes-file notes.md

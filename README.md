@@ -30,14 +30,15 @@ See [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Download
 
-Get **DiskMark.zip** from the [latest release](https://github.com/drnagel/DiskMark/releases/latest)
-(macOS 13 or later, Apple Silicon and Intel), unzip it and move **DiskMark.app** to
-Applications. The app is not notarized yet, so the first time, right-click it and choose
+Get **DiskMark.dmg** from the [latest release](https://github.com/drnagel/DiskMark/releases/latest)
+(macOS 13 or later, Apple Silicon and Intel), open it and drag **DiskMark** onto
+**Applications**. A **DiskMark.zip** with the same app is there too. The app is not notarized yet, so the first time, right-click it and choose
 **Open** (or run `xattr -dr com.apple.quarantine /Applications/DiskMark.app`).
 
 The latest version is always at
-`https://github.com/drnagel/DiskMark/releases/latest/download/DiskMark.zip`, with its SHA-256 in
-`DiskMark.zip.sha256`.
+`https://github.com/drnagel/DiskMark/releases/latest/download/DiskMark.dmg` and
+`https://github.com/drnagel/DiskMark/releases/latest/download/DiskMark.zip`, each with its
+SHA-256 in a `.sha256` file of the same name.
 
 ## The app
 
@@ -160,7 +161,8 @@ open dist/DiskMark.app
 
 `scripts/build-app.sh --universal` builds for Apple Silicon and Intel (needs
 `rustup target add x86_64-apple-darwin`). The app is signed ad hoc; the first time, open it
-with right-click → Open.
+with right-click → Open. `--zip` and `--dmg` also write `dist/DiskMark.zip` and
+`dist/DiskMark.dmg`, as published in the releases.
 
 ## Layout
 

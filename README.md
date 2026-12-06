@@ -1,103 +1,114 @@
-<p align="center">
-  <img src="docs/images/icon.png" width="128" height="128" alt="DiskMark icon">
-</p>
+<div align="center">
 
-<h1 align="center">DiskMark</h1>
+<img src="docs/images/icon.png" width="128" height="128" alt="DiskMark icon">
 
-<p align="center">
-  <b>A free, open-source disk benchmark for macOS, inspired by CrystalDiskMark.</b><br>
-  Sequential and random read / write speed of any drive, in one simple window.
-</p>
+# DiskMark
 
-<p align="center">
-  <a href="https://github.com/drnagel/DiskMark/releases/latest"><img src="https://img.shields.io/github/v/release/drnagel/DiskMark?label=release&color=2ea043" alt="Latest release"></a>
-  <a href="https://github.com/drnagel/DiskMark/releases"><img src="https://img.shields.io/github/downloads/drnagel/DiskMark/total?color=2ea043" alt="Downloads"></a>
-  <a href="https://github.com/drnagel/DiskMark/actions/workflows/ci.yml"><img src="https://github.com/drnagel/DiskMark/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
-  <img src="https://img.shields.io/badge/macOS-13%2B-black?logo=apple" alt="macOS 13 or later">
-  <img src="https://img.shields.io/badge/Apple%20Silicon%20%7C%20Intel-universal-555" alt="Universal app">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT License"></a>
-</p>
+**How fast is your drive? Find out in one click.**<br>
+A free, open-source disk benchmark for macOS, inspired by CrystalDiskMark.
 
-<p align="center">
-  <a href="https://github.com/drnagel/DiskMark/releases/latest/download/DiskMark.dmg"><b>⬇️ Download DiskMark.dmg</b></a>
-  &nbsp;·&nbsp;
-  <a href="https://github.com/drnagel/DiskMark/releases/latest/download/DiskMark.zip">ZIP</a>
-  &nbsp;·&nbsp;
-  <a href="https://github.com/drnagel/DiskMark/releases">All releases</a>
-</p>
+[![Latest release](https://img.shields.io/github/v/release/drnagel/DiskMark?label=release&color=2ea043)](https://github.com/drnagel/DiskMark/releases/latest)
+[![CI](https://github.com/drnagel/DiskMark/actions/workflows/ci.yml/badge.svg)](https://github.com/drnagel/DiskMark/actions/workflows/ci.yml)
+![macOS 13+](https://img.shields.io/badge/macOS-13%2B-0a84ff?logo=apple&logoColor=white)
+![Apple Silicon and Intel](https://img.shields.io/badge/Apple%20Silicon%20%2B%20Intel-universal-555)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+
+**[⬇︎ Download DiskMark.dmg](https://github.com/drnagel/DiskMark/releases/latest/download/DiskMark.dmg)**
+&nbsp;·&nbsp; [All releases](https://github.com/drnagel/DiskMark/releases)
+&nbsp;·&nbsp; [Features](#features)
+&nbsp;·&nbsp; [Install](#install)
+&nbsp;·&nbsp; [Command line](#the-diskmark-command)
+
+<br>
+
+<img src="docs/screenshots/light-nvme.png" width="640" alt="DiskMark with the NVMe SSD tests on the internal SSD of a Mac">
+
+</div>
+
+<br>
+
+DiskMark measures how fast a drive reads and writes, with the same tests CrystalDiskMark uses
+on Windows (`SEQ1M Q8T1`, `SEQ1M Q1T1`, `RND4K Q32T1`, `RND4K Q1T1`), so results are easy to
+understand and to compare. It works with any mounted volume: the internal SSD, external USB /
+Thunderbolt drives, SD cards and network shares.
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/images/light.png" alt="DiskMark in light mode with the NVMe SSD tests"></td>
-    <td width="50%"><img src="docs/images/dark.png" alt="DiskMark in dark mode with the default tests"></td>
+    <td width="33%" align="center"><img src="docs/screenshots/dark-default.png" alt="Default tests in dark mode"></td>
+    <td width="33%" align="center"><img src="docs/screenshots/dark-running.png" alt="A test in progress, with the Stop button"></td>
+    <td width="33%" align="center"><img src="docs/screenshots/light-iops.png" alt="Results in IOPS"></td>
   </tr>
   <tr>
-    <td align="center"><sub>Light mode · NVMe SSD tests</sub></td>
-    <td align="center"><sub>Dark mode · default tests</sub></td>
+    <td align="center"><b>Dark mode</b><br><sub>The four default tests</sub></td>
+    <td align="center"><b>Live progress</b><br><sub>Current test outlined, Stop at any time</sub></td>
+    <td align="center"><b>Any unit</b><br><sub>MB/s, GB/s, IOPS or latency in μs</sub></td>
   </tr>
 </table>
 
-## ✨ Highlights
-
-| Feature | What it does |
-|---|---|
-| 🟩 **The CrystalDiskMark layout** | Green test buttons, big Read / Write numbers and a meter bar per test. |
-| 🧪 **The same tests** | `SEQ1M Q8T1`, `SEQ1M Q1T1`, `RND4K Q32T1`, `RND4K Q1T1`, plus NVMe SSD, Peak and Real World profiles. |
-| 💽 **Any volume** | Internal SSD, USB / Thunderbolt drives, SD cards and network shares. No administrator rights. |
-| 🎯 **Honest numbers** | No page cache (`F_NOCACHE`), writes flushed to the drive with `F_FULLFSYNC`, best of N runs. |
-| 📋 **Shareable results** | Copy or save a CrystalDiskMark-style text report, with your comment. |
-| ⌨️ **Command-line tool too** | `diskmark` for scripts, with text, report and JSON output. |
-| 🧹 **Leaves nothing behind** | The test file is hidden from Spotlight and Time Machine and always deleted, even after Stop or Ctrl-C. |
+<sub>Screenshots taken on a Mac's internal SSD with a 256 MiB test file and one run per test.</sub>
 
 > [!NOTE]
-> DiskMark is an independent project. It is **not affiliated with, endorsed by or
-> derived from the binaries of CrystalDiskMark** or Crystal Dew World. It does not use
-> DiskSpd; it has its own I/O engine for macOS. Sister project of
-> [DiskInfoMac](https://github.com/drnagel/DiskInfoMac), the CrystalDiskInfo-style health monitor.
+> DiskMark is an independent project, **not affiliated with or endorsed by CrystalDiskMark**
+> or Crystal Dew World. It does not use DiskSpd; it has its own I/O engine for macOS. Sister
+> project of [DiskInfo](https://github.com/drnagel/DiskInfo), the CrystalDiskInfo-style disk
+> health monitor.
 
-## 📦 Install
+## Features
+
+### 🟩 The CrystalDiskMark window
+- **All** runs every test; each **green button** runs only its test. While a test runs, its
+  button turns into a red **Stop** button.
+- **Read** and **Write** columns with large numbers and a meter bar (logarithmic scale). The
+  cell being measured is outlined and shows the progress of the current run.
+- The window title shows the test, the direction and the run: "RND4K Q1T1 [Read] (3/5)".
+- Menus at the top: number of runs (1–9), test size (16 MiB–64 GiB), volume (with how full it
+  is) and unit (MB/s, GB/s, IOPS, μs).
+
+### 🧪 The same tests
+- **Default** profile: `SEQ1M Q8T1`, `SEQ1M Q1T1`, `RND4K Q32T1`, `RND4K Q1T1`.
+- **NVMe SSD** tests (`SEQ128K Q32T1`, `RND4K Q32T16`), **Peak** and **Real World** profiles.
+- **Settings** menu: test data (random / all 0x00), mode (read & write, read only, write
+  only), measure time and interval time.
+
+### 🎯 Honest numbers
+- **No page cache**: the test file is opened with `F_NOCACHE`, so every request goes to the drive.
+- **Writes really reach the drive**: each write run ends with `F_FULLFSYNC`, inside the timed part.
+- **Best of N runs**, with a pause before each test so the drive can cool down.
+
+### 💽 Any volume, nothing left behind
+- Internal SSD, USB / Thunderbolt drives, SD cards and network shares. The list updates when
+  drives are connected or ejected.
+- No administrator password. The startup disk is tested in your home folder.
+- The test file is hidden from Spotlight and Time Machine and **always deleted**, even after
+  Stop, an error or Ctrl-C.
+
+### 📋 Shareable results
+- **Copy Results** (⇧⌘C) and **Save Results...** (⌘S) give a CrystalDiskMark-style text
+  report of everything in the window, with your comment.
+- The `diskmark` command gives the same report, or JSON, for scripts.
+
+## Install
 
 1. Download **[DiskMark.dmg](https://github.com/drnagel/DiskMark/releases/latest/download/DiskMark.dmg)**
-   (macOS 13 or later, Apple Silicon and Intel).
+   (universal: Apple Silicon and Intel, macOS 13 or later).
 2. Open it and drag **DiskMark** onto **Applications**.
-3. The app is not notarized yet, so the first time, right-click it and choose **Open**, or run:
+3. The app is signed ad hoc but **not notarized**, so the first time, right-click it in
+   Applications and choose **Open**. Or run:
 
    ```bash
    xattr -dr com.apple.quarantine /Applications/DiskMark.app
    ```
 
-<details>
-<summary>Stable download links (for installers and scripts)</summary>
+Every release also has **DiskMark.zip** with the same app. For scripts and installers, the
+newest build is always at
+`https://github.com/drnagel/DiskMark/releases/latest/download/DiskMark.zip` (the zip has
+`DiskMark.app` at its root), with its checksum in `DiskMark.zip.sha256`. `DiskMark.dmg` and
+`DiskMark.dmg.sha256` sit next to them. Releases are built by GitHub Actions
+(`.github/workflows/release.yml`) when a version tag is pushed.
 
-The latest version is always at these addresses, each with its SHA-256 in a `.sha256` file of
-the same name:
+## The `diskmark` command
 
-- `https://github.com/drnagel/DiskMark/releases/latest/download/DiskMark.dmg`
-- `https://github.com/drnagel/DiskMark/releases/latest/download/DiskMark.zip`
-
-</details>
-
-## 🖥️ The app
-
-One window, laid out like CrystalDiskMark:
-
-- **All** runs every test; each green button runs only its test. While a test runs, its
-  button turns into a red **Stop** button.
-- Menus at the top: number of runs (1–9), test size (16 MiB–64 GiB), volume (with how full
-  it is) and unit (MB/s, GB/s, IOPS, μs).
-- **Read** and **Write** columns with large numbers and a meter bar (logarithmic scale). The
-  cell being measured is outlined and shows the progress of the current run; the window
-  title shows the test, the direction and the run ("RND4K Q1T1 [Read] (3/5)").
-- A comment line, included when results are copied.
-- **Settings** menu: test data (random / all 0x00), profile (Default, Peak, Real World),
-  NVMe SSD, mode (read & write, read only, write only), measure time and interval time.
-- **Edit → Copy Results** (⇧⌘C) and **File → Save Results...** (⌘S) give the
-  CrystalDiskMark-style text report of everything in the window.
-
-The volume list updates when drives are connected or ejected. The startup disk is tested in
-your home folder; other volumes at their top level.
-
-## ⌨️ The `diskmark` command
+The same engine is available as a command-line tool.
 
 ```text
 $ diskmark                         # test the startup disk (your home folder)
@@ -106,6 +117,13 @@ $ diskmark -n 3 -s 4GiB --nvme     # 3 runs, 4 GiB test file, NVMe SSD tests
 $ diskmark --report                # shareable text report, like CrystalDiskMark's "Copy"
 $ diskmark --json                  # machine-readable output
 ```
+
+No administrator rights are needed. Ctrl-C cancels and deletes the test file.
+
+<details>
+<summary><b>Options</b></summary>
+
+<br>
 
 | Option | Default | Meaning |
 |---|---|---|
@@ -121,9 +139,12 @@ $ diskmark --json                  # machine-readable output
 | `--read-only`, `--write-only` | – | Only one direction |
 | `-u, --unit` | mbs | Grid unit: `mbs`, `gbs`, `iops`, `us` |
 
-No administrator rights are needed. Ctrl-C cancels and deletes the test file.
+</details>
 
-### Profiles
+<details>
+<summary><b>Profiles</b></summary>
+
+<br>
 
 | Profile | Tests | With `--nvme` |
 |---|---|---|
@@ -131,10 +152,15 @@ No administrator rights are needed. Ctrl-C cancels and deletes the test file.
 | Peak | SEQ1M Q8T1, RND4K Q32T1 | SEQ1M Q8T1, RND4K Q32T16 |
 | Real World | SEQ1M Q1T1, RND4K Q1T1 | same |
 
-## 🔬 How it measures
+</details>
 
-<details>
-<summary>The test file, the order of the tests and the macOS details</summary>
+To install the command into `~/.cargo/bin` from a clone of this repository:
+
+```bash
+cargo install --path crates/diskmark-cli
+```
+
+## How it measures
 
 1. A test file of the chosen size is created in a hidden folder (`.diskmark-<pid>`) inside
    the target folder. That folder is excluded from Spotlight and Time Machine. The file is
@@ -158,9 +184,7 @@ macOS details:
 - **Units.** MB/s = 1,000,000 bytes/s; sizes are binary (1 GiB = 1024³ bytes). Latency is the
   mean time per request in microseconds.
 
-</details>
-
-## ⚠️ Limitations
+## Limitations
 
 - **Results are not identical to CrystalDiskMark on Windows.** The operating system, file
   system and I/O stack are different, and queue depth is emulated with threads. Numbers are
@@ -189,49 +213,59 @@ macOS details:
   Intel Macs use 4 KiB pages and should not show this. Running `--test rnd16k-q1t1` shows
   the drive's small-block write speed without this effect.
 
-## 🛠️ Building
+## Building from source
 
-<details>
-<summary>Build the command, the app and the release files from source</summary>
+Requirements: macOS 13 or later, a Rust toolchain (1.80+) from <https://rustup.rs>, and the
+Xcode command-line tools (for Swift).
 
-Requires Rust 1.80 or newer, on macOS.
+```bash
+git clone https://github.com/drnagel/DiskMark.git
+cd DiskMark
 
-```text
-cargo build --release
-./target/release/diskmark --help
-cargo test
-scripts/build-app.sh          # builds dist/DiskMark.app (needs Xcode or the Swift toolchain)
+scripts/build-app.sh                          # the app -> dist/DiskMark.app
 open dist/DiskMark.app
+
+scripts/build-app.sh --universal --zip --dmg  # release packages -> dist/DiskMark.zip, .dmg
+
+cargo build --release                         # the command -> target/release/diskmark
+cargo test
 ```
 
-`scripts/build-app.sh --universal` builds for Apple Silicon and Intel (needs
-`rustup target add x86_64-apple-darwin`). The app is signed ad hoc; the first time, open it
-with right-click → Open. `--zip` and `--dmg` also write `dist/DiskMark.zip` and
-`dist/DiskMark.dmg`, as published in the releases.
+`--universal` needs `rustup target add x86_64-apple-darwin`. The app is signed ad hoc, which
+is enough to run it on the Mac that built it. To keep it, drag `dist/DiskMark.app` to
+`/Applications`.
+
+<details>
+<summary><b>Project layout</b></summary>
+
+```text
+crates/
+  diskmark-core/   Library: test definitions, test file, I/O workers, reports (no UI)
+  diskmark-cli/    The `diskmark` command
+  diskmark-ffi/    C interface (static library + header) used by the app
+app/               SwiftUI app (Swift package)
+scripts/
+  build-app.sh     Builds and bundles dist/DiskMark.app (and optionally the zip and dmg)
+  make-icon.swift  Draws the app icon from code
+docs/
+  ROADMAP.md       Planned phases
+```
+
+The command and the app call the same Rust core, so they always measure the same way.
 
 </details>
 
-## 🗺️ Project status
+## Roadmap
 
 | Phase | What | Status |
-|---|---|---|
+|:---:|---|---|
 | 1 | Rust engine + `diskmark` command-line tool | ✅ Done |
-| 2 | Native SwiftUI app with a CrystalDiskMark-style window | ✅ Released |
-| 3 | Mix test, drive temperature while testing (via DiskInfoMac's engine), warnings | Planned |
+| 2 | Native SwiftUI app with a CrystalDiskMark-style window | ✅ Done |
+| 3 | Mix test, drive temperature while testing (via DiskInfo's engine), warnings | Planned |
 | 4 | Save as image, history, Spanish, signed and notarized release | Planned |
 
 Details in [docs/ROADMAP.md](docs/ROADMAP.md).
 
-## 📁 Layout
+## License
 
-| Path | What |
-|---|---|
-| `crates/diskmark-core` | Benchmark engine: test definitions, test file, I/O workers, reports |
-| `crates/diskmark-cli` | The `diskmark` command |
-| `crates/diskmark-ffi` | C interface for the app (JSON in and out, progress callback, cancellation) |
-| `app/` | SwiftUI app (Swift package) |
-| `scripts/` | App build script and icon generator |
-
-## 📄 License
-
-MIT. See [LICENSE](LICENSE).
+[MIT](LICENSE) · DiskMark contributors

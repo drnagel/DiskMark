@@ -23,9 +23,12 @@
 compile_error!("diskmark-core only supports macOS");
 
 mod buffer;
+pub mod conditions;
 pub mod config;
+pub mod drive;
 pub mod engine;
 mod error;
+mod latency;
 pub mod report;
 pub mod spec;
 pub mod sysinfo;
@@ -33,7 +36,9 @@ mod testfile;
 pub mod units;
 pub mod volume;
 
+pub use conditions::{Condition, ConditionKind};
 pub use config::{BenchmarkConfig, DataPattern};
+pub use drive::{DriveInfo, DriveReport};
 pub use engine::{run, BenchmarkResult, Event, Measurement, TestResult};
 pub use error::Error;
 pub use report::Unit;

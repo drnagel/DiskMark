@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::spec::{Profile, TestSpec};
+use crate::spec::{Direction, Profile, TestSpec};
 use crate::units::{GIB, MIB};
 
 /// What the test file and write buffers are filled with.
@@ -18,6 +18,16 @@ pub enum DataPattern {
 pub const MIN_TEST_SIZE: u64 = 16 * MIB;
 pub const MAX_TEST_SIZE: u64 = 64 * GIB;
 pub const MAX_RUNS: u32 = 9;
+/// CrystalDiskMark's default mix: 70 % reads, 30 % writes.
+pub const DEFAULT_MIX_READ_PERCENT: u8 = 70;
+
+fn default_mix_read_percent() -> u8 {
+    DEFAULT_MIX_READ_PERCENT
+}
+
+fn default_true() -> bool {
+    true
+}
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct BenchmarkConfig {
@@ -38,6 +48,16 @@ pub struct BenchmarkConfig {
     pub data: DataPattern,
     pub read: bool,
     pub write: bool,
+    /// Also run every test with reads and writes mixed (after the reads and the writes).
+    #[serde(default)]
+    pub mix: bool,
+    /// Share of reads in the mix test, in percent (1–99).
+    #[serde(default = "default_mix_read_percent")]
+    pub mix_read_percent: u8,
+    /// Read the drive's model and temperature (through DiskInfo's engine) before the
+    /// benchmark and between tests, to report heating and thermal throttling.
+    #[serde(default = "default_true")]
+    pub monitor_drive: bool,
 }
 
 impl BenchmarkConfig {
@@ -54,7 +74,34 @@ impl BenchmarkConfig {
             data: DataPattern::Random,
             read: true,
             write: true,
+            mix: false,
+            mix_read_percent: DEFAULT_MIX_READ_PERCENT,
+            monitor_drive: true,
         }
+    }
+
+    /// "R70%/W30%", the label of the mix column.
+    pub fn mix_label(&self) -> String {
+        format!(
+            "R{}%/W{}%",
+            self.mix_read_percent,
+            100 - self.mix_read_percent
+        )
+    }
+
+    /// Directions to run, in order.
+    pub fn directions(&self) -> Vec<Direction> {
+        let mut d = Vec::new();
+        if self.read {
+            d.push(Direction::Read);
+        }
+        if self.write {
+            d.push(Direction::Write);
+        }
+        if self.mix {
+            d.push(Direction::Mix);
+        }
+        d
     }
 
     /// Profile name for reports ("Custom" for a hand-picked test list).
@@ -93,15 +140,18 @@ impl BenchmarkConfig {
         if !(self.interval_secs >= 0.0 && self.interval_secs <= 600.0) {
             return Err("the interval must be 0 to 600 seconds".into());
         }
-        if !self.read && !self.write {
-            return Err("nothing to do: both read and write are turned off".into());
+        if !self.read && !self.write && !self.mix {
+            return Err("nothing to do: read, write and mix are all turned off".into());
+        }
+        if self.mix && !(1..=99).contains(&self.mix_read_percent) {
+            return Err("the share of reads in the mix must be 1 to 99 %".into());
         }
         Ok(())
     }
 
     /// Rough duration estimate in seconds, not counting the test file creation.
     pub fn estimated_secs(&self) -> f64 {
-        let directions = u32::from(self.read) + u32::from(self.write);
+        let directions = self.directions().len() as u32;
         let blocks = (self.tests.len() as u32 * directions) as f64;
         blocks * (self.runs as f64 * self.measure_secs + self.interval_secs)
     }
@@ -131,5 +181,33 @@ mod tests {
         c.read = false;
         c.write = false;
         assert!(c.validate().is_err());
+        let mut c = BenchmarkConfig::new(Profile::Default, false);
+        c.mix = true;
+        c.mix_read_percent = 100;
+        assert!(c.validate().is_err());
+    }
+
+    #[test]
+    fn mix_settings() {
+        let mut c = BenchmarkConfig::new(Profile::Default, false);
+        c.mix = true;
+        assert!(c.validate().is_ok());
+        assert_eq!(c.mix_label(), "R70%/W30%");
+        assert_eq!(
+            c.directions(),
+            [Direction::Read, Direction::Write, Direction::Mix]
+        );
+        assert_eq!(c.estimated_secs(), 12.0 * (5.0 * 5.0 + 5.0));
+    }
+
+    #[test]
+    fn old_json_without_mix_still_loads() {
+        let mut v = serde_json::to_value(BenchmarkConfig::new(Profile::Peak, false)).unwrap();
+        let o = v.as_object_mut().unwrap();
+        o.remove("mix");
+        o.remove("mix_read_percent");
+        o.remove("monitor_drive");
+        let c: BenchmarkConfig = serde_json::from_value(v).unwrap();
+        assert!(!c.mix && c.monitor_drive && c.mix_read_percent == 70);
     }
 }

@@ -1,0 +1,99 @@
+/* DiskMark — Spanish (Español). Keys are the English texts used in the code.
+   The text report and the diskmark command stay in English, like CrystalDiskMark's. */
+
+/* Main window */
+"All" = "Todo";
+"Stop" = "Detener";
+"Read" = "Lectura";
+"Write" = "Escritura";
+"Mix" = "Mixto";
+"Comment" = "Comentario";
+"Runs" = "Pasadas";
+"Test Size" = "Tamaño";
+"Volume" = "Volumen";
+"Unit" = "Unidad";
+"Run every test (⌘↩)" = "Ejecutar todas las pruebas (⌘↩)";
+"Run %@ only" = "Ejecutar solo %@";
+"Number of runs per test; the best one is kept" = "Pasadas por prueba; se guarda la mejor";
+"Size of the test file" = "Tamaño del archivo de prueba";
+"Volume to test" = "Volumen que se prueba";
+"Unit of the results" = "Unidad de los resultados";
+"Reads and writes mixed: %@" = "Lecturas y escrituras mezcladas: %@";
+"Mean %@ μs" = "Media %@ μs";
+"Max %@ μs" = "Máx. %@ μs";
+
+/* Progress */
+"Starting..." = "Iniciando...";
+"Stopping..." = "Deteniendo...";
+"Preparing test file... %lld%%" = "Preparando el archivo de prueba... %lld%%";
+"Interval Time %lld sec" = "Pausa %lld s";
+
+/* Drive and warnings */
+"Good" = "Bueno";
+"Caution" = "Precaución";
+"Bad" = "Malo";
+"Unknown" = "Desconocido";
+"Health" = "Salud";
+"(external)" = "(externo)";
+"Low Power Mode is on" = "Modo de bajo consumo activado";
+"Running on battery" = "Funcionando con batería";
+"%lld local snapshots on this volume" = "%lld instantáneas locales en este volumen";
+"The Mac may run slower to save energy, which lowers results." = "El Mac puede ir más lento para ahorrar energía, lo que baja los resultados.";
+"With local Time Machine snapshots, overwritten blocks are kept, so writes can be slightly slower." = "Con instantáneas locales de Time Machine se conservan los bloques sobrescritos, así que la escritura puede ser algo más lenta.";
+"The drive throttled %lld times" = "La unidad se ralentizó %lld veces por calor";
+"The drive slowed itself down to cool off during the test, so some results are lower than the drive's real speed." = "La unidad bajó su velocidad para enfriarse durante la prueba, así que algunos resultados son menores que su velocidad real.";
+
+/* Errors */
+"There is no volume to test." = "No hay ningún volumen que probar.";
+"You cannot create files on %@." = "No se pueden crear archivos en %@.";
+"There is not enough free space on %@ for a %@ test." = "No hay espacio libre suficiente en %@ para una prueba de %@.";
+"Could not read the core's response: %@" = "No se pudo leer la respuesta del motor: %@";
+
+/* Menus */
+"Save Results..." = "Guardar resultados...";
+"Save Image..." = "Guardar imagen...";
+"Copy Results" = "Copiar resultados";
+"Copy Image" = "Copiar imagen";
+"Settings" = "Ajustes";
+"Test Data" = "Datos de prueba";
+"Random" = "Aleatorios";
+"Profile" = "Perfil";
+"Default" = "Predeterminado";
+"Peak Performance" = "Rendimiento máximo";
+"Real World Performance" = "Rendimiento real";
+"Custom" = "Personalizado";
+"Mode" = "Modo";
+"Read & Write" = "Lectura y escritura";
+"Read Only" = "Solo lectura";
+"Write Only" = "Solo escritura";
+"Mix Test" = "Prueba mixta";
+"Mix Ratio" = "Proporción";
+"Measure Time" = "Tiempo de medida";
+"Interval Time" = "Pausa entre pruebas";
+"%lld sec" = "%lld s";
+"Clear Results" = "Borrar resultados";
+"Refresh Volumes" = "Actualizar volúmenes";
+"Language" = "Idioma";
+"System" = "Sistema";
+"History" = "Historial";
+"DiskMark on GitHub" = "DiskMark en GitHub";
+"Core %@" = "Motor %@";
+"Restart DiskMark to change the language?" = "¿Reiniciar DiskMark para cambiar el idioma?";
+"Results in the window will be cleared. The history is kept." = "Se borrarán los resultados de la ventana. El historial se conserva.";
+"Restart Now" = "Reiniciar ahora";
+"Later" = "Más tarde";
+
+/* History */
+"Drive" = "Unidad";
+"All Drives" = "Todas las unidades";
+"Values in %@" = "Valores en %@";
+"No results yet" = "Aún no hay resultados";
+"Every finished benchmark is saved here." = "Aquí se guarda cada prueba terminada.";
+"Results: %lld" = "Resultados: %lld";
+"Copy Report" = "Copiar informe";
+"Delete" = "Eliminar";
+"Clear History…" = "Vaciar historial…";
+"Delete all saved results?" = "¿Eliminar todos los resultados guardados?";
+"Delete All" = "Eliminar todo";
+"This cannot be undone." = "No se puede deshacer.";
+"Throttled" = "Ralentizada";

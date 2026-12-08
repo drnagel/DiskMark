@@ -9,6 +9,7 @@ use clap::{Parser, ValueEnum};
 use diskmark_core::report::{self, volume_summary};
 use diskmark_core::units::{format_size_binary, parse_size};
 use diskmark_core::volume::volume_info;
+use diskmark_core::{conditions, drive};
 use diskmark_core::{run, BenchmarkConfig, DataPattern, Error, Event, Profile, TestSpec, Unit};
 
 #[derive(Parser, Debug)]
@@ -16,7 +17,7 @@ use diskmark_core::{run, BenchmarkConfig, DataPattern, Error, Event, Profile, Te
     name = "diskmark",
     version,
     about = "Disk benchmark for macOS, inspired by CrystalDiskMark",
-    after_help = "Examples:\n  diskmark                          test the startup disk (your home folder)\n  diskmark /Volumes/MyDrive         test an external drive\n  diskmark -n 3 -s 4GiB --nvme      3 runs, 4 GiB file, NVMe SSD tests\n  diskmark --test seq1m-q8t1,rnd4k-q32t16 --measure 10\n  diskmark --report > result.txt    shareable text report\n\nThe test file is created in a hidden folder inside the given folder and deleted at the end\n(also when cancelled with Ctrl-C). Writing tests wear SSDs slightly; avoid running very large\ntests often."
+    after_help = "Examples:\n  diskmark                          test the startup disk (your home folder)\n  diskmark /Volumes/MyDrive         test an external drive\n  diskmark -n 3 -s 4GiB --nvme      3 runs, 4 GiB file, NVMe SSD tests\n  diskmark --test seq1m-q8t1,rnd4k-q32t16 --measure 10\n  diskmark --mix 70 --latency       also a 70 % read / 30 % write mix, with latency percentiles\n  diskmark --report > result.txt    shareable text report\n\nThe test file is created in a hidden folder inside the given folder and deleted at the end\n(also when cancelled with Ctrl-C). Writing tests wear SSDs slightly; avoid running very large\ntests often."
 )]
 struct Args {
     /// Folder to test in (any writable folder on the volume to test).
@@ -62,6 +63,20 @@ struct Args {
     /// Only run the write tests.
     #[arg(long)]
     write_only: bool,
+
+    /// Also run every test with reads and writes mixed; the value is the share of reads in
+    /// percent (default 70, i.e. 70 % reads / 30 % writes).
+    #[arg(long, value_name = "READ%", num_args = 0..=1, default_missing_value = "70",
+          value_parser = clap::value_parser!(u8).range(1..=99))]
+    mix: Option<u8>,
+
+    /// Also print the latency of every test: mean, median (p50), p99, p99.9 and maximum.
+    #[arg(long)]
+    latency: bool,
+
+    /// Do not read the drive's model and temperature.
+    #[arg(long)]
+    no_drive: bool,
 
     /// Unit of the results grid.
     #[arg(short, long, value_enum, default_value_t = UnitArg::Mbs)]
@@ -147,6 +162,11 @@ fn main() -> ExitCode {
     };
     config.read = !args.write_only;
     config.write = !args.read_only;
+    if let Some(pct) = args.mix {
+        config.mix = true;
+        config.mix_read_percent = pct;
+    }
+    config.monitor_drive = !args.no_drive;
     if let Err(msg) = config.validate() {
         eprintln!("diskmark: {msg}");
         return ExitCode::from(2);
@@ -183,6 +203,18 @@ fn main() -> ExitCode {
                 config.runs,
                 format_duration(config.estimated_secs()),
             );
+            if !args.no_drive {
+                if let Some(d) = drive::drive_for_device(&v.device) {
+                    let temp = d
+                        .temperature_celsius
+                        .map(|t| format!(", {t} °C"))
+                        .unwrap_or_default();
+                    eprintln!("Drive: {}{temp}", d.summary());
+                }
+            }
+            for c in conditions::check(&v.mount_point) {
+                eprintln!("Warning: {}", c.message);
+            }
             eprintln!("Press Ctrl-C to cancel.");
         }
     }
@@ -214,6 +246,10 @@ fn main() -> ExitCode {
         }
     } else if args.report {
         print!("{}", report::text_report(&result));
+        if args.latency {
+            println!();
+            print!("{}", report::latency_table(&result));
+        }
     } else {
         println!();
         print!("{}", report::grid(&result, unit));
@@ -225,6 +261,24 @@ fn main() -> ExitCode {
             config.runs,
             volume_summary(&result.volume)
         );
+        if let Some(d) = &result.drive {
+            let temps = match (d.drive.temperature_celsius, d.max_temperature_celsius) {
+                (Some(a), Some(b)) if b > a => format!(" - {a} °C at start, up to {b} °C"),
+                (Some(a), _) => format!(" - {a} °C"),
+                _ => String::new(),
+            };
+            println!("{}{temps}", d.drive.summary());
+            if d.throttled() {
+                println!(
+                    "Warning: the drive slowed down to cool off {} time(s) during the test ({} s)",
+                    d.throttle_events, d.throttle_seconds
+                );
+            }
+        }
+        if args.latency {
+            println!();
+            print!("{}", report::latency_table(&result));
+        }
     }
     ExitCode::SUCCESS
 }
@@ -299,6 +353,7 @@ impl Progress {
                     ));
                 }
             }
+            Event::DriveStatus { .. } => {}
         }
     }
 }

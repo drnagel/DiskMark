@@ -13,6 +13,12 @@ permissions:
 
 env:
   CARGO_TERM_COLOR: always
+  # Optional: with these repository secrets the app is signed with a Developer ID and
+  # notarized by Apple; without them it is signed ad hoc, as before.
+  #   MACOS_CERTIFICATE           base64 of the "Developer ID Application" .p12
+  #   MACOS_CERTIFICATE_PASSWORD  its password
+  #   APPLE_ID, APPLE_TEAM_ID, APPLE_APP_PASSWORD  for notarytool (app-specific password)
+  MACOS_CERTIFICATE: ${{ secrets.MACOS_CERTIFICATE }}
 
 jobs:
   release:
@@ -35,8 +41,36 @@ jobs:
 
       - run: cargo test --all
 
+      - name: Import the Developer ID certificate
+        if: env.MACOS_CERTIFICATE != ''
+        env:
+          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+        run: |
+          keychain="$RUNNER_TEMP/signing.keychain-db"
+          password="$(openssl rand -hex 16)"
+          echo "$MACOS_CERTIFICATE" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings -lut 3600 "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          security import "$RUNNER_TEMP/cert.p12" -k "$keychain" -P "$MACOS_CERTIFICATE_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$keychain"
+          security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
+          rm "$RUNNER_TEMP/cert.p12"
+          identity="$(security find-identity -v -p codesigning "$keychain" | sed -n 's/.*"\(Developer ID Application:.*\)"/\1/p' | head -n1)"
+          echo "DISKMARK_SIGN_IDENTITY=$identity" >> "$GITHUB_ENV"
+
       - name: Build universal app, zip and disk image
-        run: scripts/build-app.sh --universal --zip --dmg
+        env:
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+        run: |
+          if [ -n "${DISKMARK_SIGN_IDENTITY:-}" ] && [ -n "$APPLE_ID" ]; then
+            scripts/build-app.sh --universal --zip --dmg --notarize
+            echo "NOTARIZED=1" >> "$GITHUB_ENV"
+          else
+            scripts/build-app.sh --universal --zip --dmg
+          fi
 
       - name: Verify the bundle
         run: |
@@ -50,6 +84,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           sha="$(cut -d' ' -f1 dist/DiskMark.zip.sha256)"
+          if [ "${NOTARIZED:-0}" = 1 ]; then
+            first_open="3. The app is signed with a Developer ID and notarized by Apple, so it opens normally."
+          else
+            first_open="3. The app is not notarized yet, so the first time, right-click it and choose **Open**
+             (or run \`xattr -dr com.apple.quarantine /Applications/DiskMark.app\`)."
+          fi
           dmg_sha="$(cut -d' ' -f1 dist/DiskMark.dmg.sha256)"
           cat > notes.md <<EOF
           DiskMark ${GITHUB_REF_NAME} for macOS 13 or later (Apple Silicon and Intel).
@@ -58,8 +98,7 @@ jobs:
           1. Download **DiskMark.dmg**, open it and drag **DiskMark** onto **Applications**
              (or download **DiskMark.zip**, unzip it and move **DiskMark.app** to Applications).
           2. Eject the disk image.
-          3. The app is not notarized yet, so the first time, right-click it and choose **Open**
-             (or run \`xattr -dr com.apple.quarantine /Applications/DiskMark.app\`).
+          ${first_open}
 
           SHA-256 of DiskMark.dmg: \`${dmg_sha}\`
           SHA-256 of DiskMark.zip: \`${sha}\`

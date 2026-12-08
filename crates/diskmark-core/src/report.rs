@@ -79,29 +79,62 @@ pub fn volume_summary(v: &VolumeInfo) -> String {
 pub fn grid(result: &BenchmarkResult, unit: Unit) -> String {
     let mut out = String::new();
     let cfg = &result.config;
+    let columns: Vec<(Direction, usize)> = cfg
+        .directions()
+        .into_iter()
+        .map(|d| (d, if d == Direction::Read { 15 } else { 16 }))
+        .collect();
     let mut header = format!("{:<14}", "");
-    if cfg.read {
-        header += &format!("{:>15}", format!("Read ({})", unit.label()));
-    }
-    if cfg.write {
-        header += &format!("{:>16}", format!("Write ({})", unit.label()));
+    for &(dir, width) in &columns {
+        header += &format!("{:>width$}", format!("{dir} ({})", unit.label()));
     }
     let _ = writeln!(out, "{}", header.trim_end());
     for r in &result.results {
         let mut line = format!("{:<7}{:<7}", r.spec.short_name(), r.spec.qt());
-        for (enabled, dir, width) in [
-            (cfg.read, Direction::Read, 15),
-            (cfg.write, Direction::Write, 16),
-        ] {
-            if enabled {
-                let cell = r
-                    .get(dir)
-                    .map(|m| unit.format(m))
-                    .unwrap_or_else(|| "-".into());
-                line += &format!("{cell:>width$}");
-            }
+        for &(dir, width) in &columns {
+            let cell = r
+                .get(dir)
+                .map(|m| unit.format(m))
+                .unwrap_or_else(|| "-".into());
+            line += &format!("{cell:>width$}");
         }
         let _ = writeln!(out, "{line}");
+    }
+    out
+}
+
+/// Latency table: mean and percentiles of every test, in microseconds.
+///
+/// ```text
+///   Read latency (μs)             mean       p50       p99     p99.9        max
+///     RND4K Q1T1                 64.30     61.00     95.00    210.00    1830.00
+/// ```
+pub fn latency_table(result: &BenchmarkResult) -> String {
+    let mut out = String::new();
+    for dir in result.config.directions() {
+        let title = if dir == Direction::Mix {
+            format!("Mix {} latency (μs)", result.config.mix_label())
+        } else {
+            format!("{dir} latency (μs)")
+        };
+        let _ = writeln!(
+            out,
+            "{title:<28}{:>10}{:>10}{:>10}{:>10}{:>11}",
+            "mean", "p50", "p99", "p99.9", "max"
+        );
+        for r in &result.results {
+            let Some(m) = r.get(dir) else { continue };
+            let _ = writeln!(
+                out,
+                "  {:<26}{:>10.2}{:>10.2}{:>10.2}{:>10.2}{:>11.2}",
+                r.spec.to_string(),
+                m.mean_latency_us,
+                m.p50_latency_us,
+                m.p99_latency_us,
+                m.p999_latency_us,
+                m.max_latency_us
+            );
+        }
     }
     out
 }
@@ -121,12 +154,18 @@ pub fn text_report(result: &BenchmarkResult) -> String {
     let _ = writeln!(out, "* MB/s = 1,000,000 bytes/s");
     let _ = writeln!(out, "* KB = 1000 bytes, KiB = 1024 bytes");
 
-    for (enabled, dir) in [(cfg.read, Direction::Read), (cfg.write, Direction::Write)] {
-        if !enabled {
-            continue;
-        }
+    for dir in cfg.directions() {
         let _ = writeln!(out);
-        let _ = writeln!(out, "[{dir}]");
+        if dir == Direction::Mix {
+            let _ = writeln!(
+                out,
+                "[Mix] Read {}%/Write {}%",
+                cfg.mix_read_percent,
+                100 - cfg.mix_read_percent
+            );
+        } else {
+            let _ = writeln!(out, "[{dir}]");
+        }
         for r in &result.results {
             let Some(m) = r.get(dir) else { continue };
             let kind = match r.spec.access {
@@ -164,6 +203,24 @@ pub fn text_report(result: &BenchmarkResult) -> String {
         " Volume: {} ({}, {})",
         result.volume.mount_point, result.volume.fs_type, result.volume.device
     );
+    if let Some(d) = &result.drive {
+        let _ = writeln!(out, "  Drive: {}", d.drive.summary());
+        let temps = match (d.drive.temperature_celsius, d.max_temperature_celsius) {
+            (Some(a), Some(b)) if b > a => Some(format!("{a} °C at start, up to {b} °C")),
+            (Some(a), _) => Some(format!("{a} °C")),
+            _ => None,
+        };
+        if let Some(t) = temps {
+            let _ = writeln!(out, "   Temp: {t}");
+        }
+        if d.throttled() {
+            let _ = writeln!(
+                out,
+                "   Note: the drive slowed down to cool off {} time(s) during the test ({} s)",
+                d.throttle_events, d.throttle_seconds
+            );
+        }
+    }
     let _ = writeln!(out, "   Data: {data}");
     let _ = writeln!(
         out,
@@ -211,6 +268,10 @@ mod tests {
             bytes_per_second: mbps * 1e6,
             iops,
             mean_latency_us: lat,
+            p50_latency_us: lat * 0.9,
+            p99_latency_us: lat * 3.0,
+            p999_latency_us: lat * 6.0,
+            max_latency_us: lat * 20.0,
         }
     }
 
@@ -223,6 +284,7 @@ mod tests {
                 spec,
                 read: Some(m(6823.41, 6507.3, 1228.56)),
                 write: Some(m(41.03, 10017.0, 99.5)),
+                mix: None,
             })
             .collect();
         BenchmarkResult {
@@ -238,6 +300,7 @@ mod tests {
             results,
             started_unix: 0,
             duration_secs: 240.0,
+            drive: None,
         }
     }
 
@@ -261,5 +324,50 @@ mod tests {
         assert_eq!(lines[1], "SEQ1M  Q8T1           6823.41           41.03");
         assert_eq!(lines.len(), 5);
         assert!(grid(&sample(), Unit::Iops).contains("10017.0"));
+    }
+
+    #[test]
+    fn mix_column_and_section() {
+        let mut r = sample();
+        r.config.mix = true;
+        for t in &mut r.results {
+            t.mix = Some(m(500.0, 4000.0, 250.0));
+        }
+        let g = grid(&r, Unit::MBps);
+        assert!(g.lines().next().unwrap().ends_with("Mix (MB/s)"));
+        assert!(g.lines().nth(1).unwrap().ends_with("500.00"));
+        let text = text_report(&r);
+        assert!(text.contains("[Mix] Read 70%/Write 30%"));
+        let lat = latency_table(&r);
+        assert!(lat.contains("Mix R70%/W30% latency"));
+        assert!(lat.contains("  RND4K Q1T1"));
+    }
+
+    #[test]
+    fn drive_lines() {
+        use crate::drive::{DriveInfo, DriveReport};
+        let mut r = sample();
+        let d = DriveInfo {
+            bsd_name: "disk0".into(),
+            model: "TEST SSD".into(),
+            interface: "Apple Fabric".into(),
+            internal: Some(true),
+            solid_state: Some(true),
+            health: "Good".into(),
+            life_percent: Some(99),
+            temperature_celsius: Some(38),
+            warning_temperature_celsius: None,
+            throttle_events: Some(0),
+            throttle_seconds: Some(0),
+        };
+        let mut rep = DriveReport::new(d);
+        rep.max_temperature_celsius = Some(46);
+        rep.throttle_events = 1;
+        rep.throttle_seconds = 3;
+        r.drive = Some(rep);
+        let text = text_report(&r);
+        assert!(text.contains("  Drive: TEST SSD (Apple Fabric)"));
+        assert!(text.contains("   Temp: 38 °C at start, up to 46 °C"));
+        assert!(text.contains("cool off 1 time(s)"));
     }
 }

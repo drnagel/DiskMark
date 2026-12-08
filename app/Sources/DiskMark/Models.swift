@@ -9,6 +9,20 @@ struct Measurement: Codable, Equatable {
     var bytesPerSecond: Double
     var iops: Double
     var meanLatencyUs: Double
+    var p50LatencyUs: Double?
+    var p99LatencyUs: Double?
+    var p999LatencyUs: Double?
+    var maxLatencyUs: Double?
+
+    /// "Mean 61.3 μs · p50 61.4 · p99 86.0 · p99.9 151.6 · Max 454.6 μs", for tooltips.
+    var latencySummary: String {
+        let f = { (v: Double) in String(format: v >= 1000 ? "%.0f" : "%.1f", v) }
+        var parts = [String(localized: "Mean \(f(meanLatencyUs)) μs")]
+        if let p50 = p50LatencyUs, let p99 = p99LatencyUs, let p999 = p999LatencyUs, let mx = maxLatencyUs {
+            parts += ["p50 \(f(p50))", "p99 \(f(p99))", "p99.9 \(f(p999))", String(localized: "Max \(f(mx)) μs")]
+        }
+        return parts.joined(separator: " · ")
+    }
 }
 
 struct TestSpec: Codable, Equatable, Hashable {
@@ -16,12 +30,20 @@ struct TestSpec: Codable, Equatable, Hashable {
     var blockSize: UInt64
     var queueDepth: UInt32
     var threads: UInt32
+
+    /// "SEQ1M Q8T1", as the core names tests.
+    var name: String {
+        let prefix = access == "sequential" ? "SEQ" : "RND"
+        let size = blockSize % Sizes.mib == 0 ? "\(blockSize / Sizes.mib)M" : "\(blockSize / 1024)K"
+        return "\(prefix)\(size) Q\(queueDepth)T\(threads)"
+    }
 }
 
 struct TestResult: Codable {
     var spec: TestSpec
     var read: Measurement?
     var write: Measurement?
+    var mix: Measurement?
 }
 
 struct BenchmarkConfig: Codable {
@@ -35,6 +57,9 @@ struct BenchmarkConfig: Codable {
     var data: String
     var read: Bool
     var write: Bool
+    var mix: Bool?
+    var mixReadPercent: Int?
+    var monitorDrive: Bool?
 }
 
 struct VolumeInfo: Codable, Equatable, Hashable {
@@ -61,6 +86,76 @@ struct BenchmarkResult: Codable {
     var results: [TestResult]
     var startedUnix: UInt64
     var durationSecs: Double
+    var drive: DriveReport?
+}
+
+/// The physical drive behind a volume, read with DiskInfo's engine.
+struct DriveInfo: Codable, Equatable {
+    var bsdName: String
+    var model: String
+    var interface: String
+    var `internal`: Bool?
+    var solidState: Bool?
+    var health: String
+    var lifePercent: Int?
+    var temperatureCelsius: Int?
+    var warningTemperatureCelsius: Int?
+    var throttleEvents: UInt64?
+    var throttleSeconds: UInt64?
+
+    var localizedHealth: String {
+        switch health {
+        case "Good": return String(localized: "Good")
+        case "Caution": return String(localized: "Caution")
+        case "Bad": return String(localized: "Bad")
+        default: return String(localized: "Unknown")
+        }
+    }
+
+    /// "Apple Fabric · Health Good (100 %)".
+    var details: String {
+        var parts = [interface]
+        if `internal` == false { parts[0] += " " + String(localized: "(external)") }
+        let life = lifePercent.map { " (\($0) %)" } ?? ""
+        parts.append(String(localized: "Health") + " " + localizedHealth + life)
+        return parts.joined(separator: " · ")
+    }
+}
+
+struct DriveReport: Codable, Equatable {
+    var drive: DriveInfo
+    var maxTemperatureCelsius: Int?
+    var endTemperatureCelsius: Int?
+    var throttleEvents: UInt64
+    var throttleSeconds: UInt64
+
+    var throttled: Bool { throttleEvents > 0 || throttleSeconds > 0 }
+}
+
+/// Something that lowers results, reported by the core before a benchmark.
+struct Condition: Codable, Equatable, Hashable {
+    var kind: String
+    var count: Int?
+    var message: String
+
+    var localizedMessage: String {
+        switch kind {
+        case "low_power_mode": return String(localized: "Low Power Mode is on")
+        case "battery": return String(localized: "Running on battery")
+        case "snapshots": return String(localized: "\(count ?? 0) local snapshots on this volume")
+        default: return message
+        }
+    }
+
+    var help: String {
+        switch kind {
+        case "low_power_mode", "battery":
+            return String(localized: "The Mac may run slower to save energy, which lowers results.")
+        case "snapshots":
+            return String(localized: "With local Time Machine snapshots, overwritten blocks are kept, so writes can be slightly slower.")
+        default: return message
+        }
+    }
 }
 
 struct TestableVolume: Codable, Identifiable, Hashable {
@@ -84,9 +179,15 @@ struct VolumesEnvelope: Decodable {
 }
 
 enum Direction: String, Codable, CaseIterable {
-    case read, write
+    case read, write, mix
 
-    var title: String { self == .read ? "Read" : "Write" }
+    var title: String {
+        switch self {
+        case .read: return String(localized: "Read")
+        case .write: return String(localized: "Write")
+        case .mix: return String(localized: "Mix")
+        }
+    }
 }
 
 /// A progress event from the core: `{"type": "run_completed", ...}`.
@@ -100,6 +201,7 @@ struct CoreEvent: Decodable, @unchecked Sendable {
     var run: UInt32?
     var measurement: Measurement?
     var best: Measurement?
+    var temperatureCelsius: Int?
 }
 
 struct RunRequest: Encodable, Sendable {
@@ -113,6 +215,9 @@ struct RunRequest: Encodable, Sendable {
     var data: String
     var read: Bool
     var write: Bool
+    var mix: Bool
+    var mixReadPercent: Int
+    var monitorDrive: Bool
 }
 
 // MARK: - Settings
@@ -126,9 +231,9 @@ enum Profile: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .standard: return "Default"
-        case .peak: return "Peak Performance"
-        case .realWorld: return "Real World Performance"
+        case .standard: return String(localized: "Default")
+        case .peak: return String(localized: "Peak Performance")
+        case .realWorld: return String(localized: "Real World Performance")
         }
     }
 }
@@ -136,7 +241,7 @@ enum Profile: String, CaseIterable, Identifiable {
 enum TestData: String, CaseIterable, Identifiable {
     case random, zeros
     var id: String { rawValue }
-    var title: String { self == .random ? "Random" : "All 0x00" }
+    var title: String { self == .random ? String(localized: "Random") : "All 0x00" }
 }
 
 enum TestMode: String, CaseIterable, Identifiable {
@@ -145,17 +250,18 @@ enum TestMode: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .readWrite: return "Read & Write"
-        case .readOnly: return "Read Only"
-        case .writeOnly: return "Write Only"
+        case .readWrite: return String(localized: "Read & Write")
+        case .readOnly: return String(localized: "Read Only")
+        case .writeOnly: return String(localized: "Write Only")
         }
     }
 
+    /// Whether this mode runs reads or writes (the mix column has its own setting).
     func includes(_ d: Direction) -> Bool {
-        switch self {
-        case .readWrite: return true
-        case .readOnly: return d == .read
-        case .writeOnly: return d == .write
+        switch (self, d) {
+        case (_, .mix): return false
+        case (.readWrite, _), (.readOnly, .read), (.writeOnly, .write): return true
+        default: return false
         }
     }
 }
@@ -190,6 +296,12 @@ enum DisplayUnit: String, CaseIterable, Identifiable {
         if v >= 10_000 { return String(format: "%.1f", v) }
         return String(format: "%.2f", v)
     }
+}
+
+/// Share of reads in the mix test, as in CrystalDiskMark's Settings → Mix menu.
+enum MixRatio {
+    static let choices = [90, 80, 70, 60, 50, 40, 30, 20, 10]
+    static func label(_ read: Int) -> String { "R\(read)%/W\(100 - read)%" }
 }
 
 enum Sizes {

@@ -13,6 +13,7 @@ use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use diskmark_core::report::text_report;
+use diskmark_core::{conditions, drive};
 use diskmark_core::{
     list_volumes, run, BenchmarkConfig, BenchmarkResult, DataPattern, Error, Profile, TestSpec,
     TestableVolume,
@@ -38,6 +39,12 @@ pub struct RunRequest {
     pub data: DataPattern,
     pub read: bool,
     pub write: bool,
+    #[serde(default)]
+    pub mix: bool,
+    #[serde(default)]
+    pub mix_read_percent: Option<u8>,
+    #[serde(default)]
+    pub monitor_drive: Option<bool>,
 }
 
 impl RunRequest {
@@ -58,6 +65,13 @@ impl RunRequest {
         config.data = self.data;
         config.read = self.read;
         config.write = self.write;
+        config.mix = self.mix;
+        if let Some(p) = self.mix_read_percent {
+            config.mix_read_percent = p;
+        }
+        if let Some(m) = self.monitor_drive {
+            config.monitor_drive = m;
+        }
         config.validate()?;
         Ok(config)
     }
@@ -110,6 +124,18 @@ pub fn volumes_json() -> String {
         volumes,
         error,
     })
+}
+
+/// The drive behind a volume device (`/dev/disk3s5`) as JSON, or `null` when unknown.
+pub fn drive_json(device: &str) -> String {
+    let info = catch_unwind(|| drive::drive_for_device(device)).unwrap_or(None);
+    to_json(&info)
+}
+
+/// Warnings for a benchmark of the volume at `mount_point`, as a JSON array.
+pub fn conditions_json(mount_point: &str) -> String {
+    let list = catch_unwind(|| conditions::check(mount_point)).unwrap_or_default();
+    to_json(&list)
 }
 
 /// Test names of a profile as a JSON array.
@@ -200,6 +226,28 @@ pub unsafe extern "C" fn diskmark_profile_tests_json(
         CStr::from_ptr(profile).to_string_lossy().into_owned()
     };
     into_c_string(profile_tests_json(&name, nvme))
+}
+
+/// # Safety
+/// `device` must be NULL or a valid NUL-terminated string.
+#[no_mangle]
+pub unsafe extern "C" fn diskmark_drive_json(device: *const c_char) -> *mut c_char {
+    if device.is_null() {
+        return into_c_string("null".into());
+    }
+    let device = CStr::from_ptr(device).to_string_lossy();
+    into_c_string(drive_json(&device))
+}
+
+/// # Safety
+/// `mount_point` must be NULL or a valid NUL-terminated string.
+#[no_mangle]
+pub unsafe extern "C" fn diskmark_conditions_json(mount_point: *const c_char) -> *mut c_char {
+    if mount_point.is_null() {
+        return into_c_string("[]".into());
+    }
+    let mount_point = CStr::from_ptr(mount_point).to_string_lossy();
+    into_c_string(conditions_json(&mount_point))
 }
 
 #[no_mangle]
@@ -327,7 +375,7 @@ mod tests {
         assert!(events
             .iter()
             .any(|e| e.contains(r#""type":"run_completed""#)));
-        assert!(events[0].contains(r#""type":"preparing""#));
+        assert!(events.iter().any(|e| e.contains(r#""type":"preparing""#)));
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
@@ -346,6 +394,18 @@ mod tests {
         assert!(v["error"].as_str().unwrap().contains("XYZ"));
         assert_eq!(v["cancelled"], false);
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn drive_and_conditions() {
+        assert_eq!(drive_json("//server/share"), "null");
+        let list: serde_json::Value = serde_json::from_str(&conditions_json("/")).unwrap();
+        assert!(list.is_array());
+        let request = r#"{"profile":"default","test_size":16777216,"runs":1,"measure_secs":1,
+            "interval_secs":0,"data":"random","read":false,"write":false,"mix":true,"mix_read_percent":60}"#;
+        let config: RunRequest = serde_json::from_str(request).unwrap();
+        let config = config.into_config().unwrap();
+        assert!(config.mix && config.mix_read_percent == 60 && config.monitor_drive);
     }
 
     #[test]

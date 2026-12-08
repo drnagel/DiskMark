@@ -58,8 +58,9 @@ Thunderbolt drives, SD cards and network shares.
 ### 🟩 The CrystalDiskMark window
 - **All** runs every test; each **green button** runs only its test. While a test runs, its
   button turns into a red **Stop** button.
-- **Read** and **Write** columns with large numbers and a meter bar (logarithmic scale). The
-  cell being measured is outlined and shows the progress of the current run.
+- **Read**, **Write** and optional **Mix** columns with large numbers and a meter bar
+  (logarithmic scale). The cell being measured is outlined and shows the progress of the
+  current run. Point at a result to see its latency: mean, p50, p99, p99.9 and maximum.
 - The window title shows the test, the direction and the run: "RND4K Q1T1 [Read] (3/5)".
 - Menus at the top: number of runs (1–9), test size (16 MiB–64 GiB), volume (with how full it
   is) and unit (MB/s, GB/s, IOPS, μs).
@@ -67,13 +68,24 @@ Thunderbolt drives, SD cards and network shares.
 ### 🧪 The same tests
 - **Default** profile: `SEQ1M Q8T1`, `SEQ1M Q1T1`, `RND4K Q32T1`, `RND4K Q1T1`.
 - **NVMe SSD** tests (`SEQ128K Q32T1`, `RND4K Q32T16`), **Peak** and **Real World** profiles.
+- **Mix** test, as in CrystalDiskMark 8: reads and writes interleaved at random, 70 % / 30 %
+  by default (from R90%/W10% to R10%/W90%).
 - **Settings** menu: test data (random / all 0x00), mode (read & write, read only, write
-  only), measure time and interval time.
+  only), mix, measure time and interval time.
 
 ### 🎯 Honest numbers
 - **No page cache**: the test file is opened with `F_NOCACHE`, so every request goes to the drive.
 - **Writes really reach the drive**: each write run ends with `F_FULLFSYNC`, inside the timed part.
 - **Best of N runs**, with a pause before each test so the drive can cool down.
+- **Latency percentiles** for every test (median, p99, p99.9, maximum), not just the mean.
+
+### 🌡️ The drive, not just the volume
+- The **drive model and temperature** under the comment line, read with the engine of
+  [DiskInfo](https://github.com/drnagel/DiskInfo). The temperature is updated between tests.
+- A warning when the drive **throttled** (slowed itself down to cool off) during the test,
+  so you know when results are lower than its real speed.
+- Warnings before you start for things that lower results: **Low Power Mode**, **running on
+  battery** and **local Time Machine snapshots** on the volume.
 
 ### 💽 Any volume, nothing left behind
 - Internal SSD, USB / Thunderbolt drives, SD cards and network shares. The list updates when
@@ -84,8 +96,16 @@ Thunderbolt drives, SD cards and network shares.
 
 ### 📋 Shareable results
 - **Copy Results** (⇧⌘C) and **Save Results...** (⌘S) give a CrystalDiskMark-style text
-  report of everything in the window, with your comment.
+  report of everything in the window, with your comment, the drive and its temperature.
+- **Copy Image** (⌥⌘C) and **Save Image...** (⌥⌘S) give a picture of the results, in light
+  or dark mode, ready to post.
+- **History** (⌘Y): every finished benchmark is saved, grouped by drive, so you can compare
+  a drive with itself over time. Kept on your Mac only.
 - The `diskmark` command gives the same report, or JSON, for scripts.
+
+### 🌍 English and Spanish
+- The app follows the macOS language, or the one chosen in **Settings → Language**. The text
+  report stays in English, like CrystalDiskMark's, so results can be compared anywhere.
 
 ## Install
 
@@ -114,6 +134,7 @@ The same engine is available as a command-line tool.
 $ diskmark                         # test the startup disk (your home folder)
 $ diskmark /Volumes/MyDrive        # test another volume
 $ diskmark -n 3 -s 4GiB --nvme     # 3 runs, 4 GiB test file, NVMe SSD tests
+$ diskmark --mix --latency         # also a 70/30 read/write mix, with latency percentiles
 $ diskmark --report                # shareable text report, like CrystalDiskMark's "Copy"
 $ diskmark --json                  # machine-readable output
 ```
@@ -137,6 +158,9 @@ No administrator rights are needed. Ctrl-C cancels and deletes the test file.
 | `--interval` | 5 | Pause before each test, in seconds |
 | `--data` | random | `random` or `zeros` (CrystalDiskMark's "All 0x00") |
 | `--read-only`, `--write-only` | – | Only one direction |
+| `--mix [READ%]` | off | Also a mixed read/write test; the value is the share of reads (default 70) |
+| `--latency` | off | Also print mean, p50, p99, p99.9 and maximum latency of every test |
+| `--no-drive` | off | Do not read the drive's model and temperature |
 | `-u, --unit` | mbs | Grid unit: `mbs`, `gbs`, `iops`, `us` |
 
 </details>
@@ -192,11 +216,15 @@ macOS details:
 - **It tests a file on a volume, not the raw disk.** Testing `/dev/rdiskN` would need `sudo`
   and would destroy data when writing. CrystalDiskMark also tests a file.
 - **APFS snapshots.** With local Time Machine snapshots, overwritten blocks go to new places
-  (copy-on-write), which can lower write results slightly.
+  (copy-on-write), which can lower write results slightly. DiskMark warns when there are some.
 - **SSD wear.** A default run writes several GB. Avoid running very large tests often.
 - **Small test sizes** fit in the SSD's fast cache (SLC cache) and give higher numbers than
   long transfers, exactly as on Windows.
 - **Power and heat.** Low Power Mode, running on battery and a hot drive lower results.
+  DiskMark warns about the first two before a test and about thermal throttling after it.
+- **Drive data** (model, temperature, throttling) is available for NVMe drives, internal or
+  in a Thunderbolt / USB4 enclosure. Through USB bridges macOS usually reports no
+  temperature, so only the volume's details are shown.
 - **4 KiB random writes on Apple Silicon are slow by design of macOS, not of the drive.**
   The memory page size on Apple Silicon is 16 KiB. An uncached write smaller than a page
   (4 KiB or 8 KiB) costs about as much as reading and rewriting the whole page. Measured on
@@ -231,7 +259,9 @@ cargo build --release                         # the command -> target/release/di
 cargo test
 ```
 
-`--universal` needs `rustup target add x86_64-apple-darwin`. The app is signed ad hoc, which
+`--universal` needs `rustup target add x86_64-apple-darwin`. With a Developer ID identity
+in `DISKMARK_SIGN_IDENTITY`, the app is signed with it, and `--notarize` sends it to Apple's
+notary service (see the comments at the top of `scripts/build-app.sh`). The app is signed ad hoc, which
 is enough to run it on the Mac that built it. To keep it, drag `dist/DiskMark.app` to
 `/Applications`.
 
@@ -240,7 +270,8 @@ is enough to run it on the Mac that built it. To keep it, drag `dist/DiskMark.ap
 
 ```text
 crates/
-  diskmark-core/   Library: test definitions, test file, I/O workers, reports (no UI)
+  diskmark-core/   Library: test definitions, test file, I/O workers, latency histogram,
+                   drive data (via diskinfo-core), warnings, reports (no UI)
   diskmark-cli/    The `diskmark` command
   diskmark-ffi/    C interface (static library + header) used by the app
 app/               SwiftUI app (Swift package)
@@ -261,8 +292,8 @@ The command and the app call the same Rust core, so they always measure the same
 |:---:|---|---|
 | 1 | Rust engine + `diskmark` command-line tool | ✅ Done |
 | 2 | Native SwiftUI app with a CrystalDiskMark-style window | ✅ Done |
-| 3 | Mix test, drive temperature while testing (via DiskInfo's engine), warnings | Planned |
-| 4 | Save as image, history, Spanish, signed and notarized release | Planned |
+| 3 | Mix test, drive temperature and throttling (via DiskInfo's engine), warnings, latency percentiles | ✅ Done |
+| 4 | Save as image, history, Spanish, Developer ID signing and notarization (ready, needs an Apple Developer account) | ✅ Done |
 
 Details in [docs/ROADMAP.md](docs/ROADMAP.md).
 

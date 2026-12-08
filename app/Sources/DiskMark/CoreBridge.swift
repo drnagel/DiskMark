@@ -10,7 +10,7 @@ enum CoreBridge {
         var errorDescription: String? {
             switch self {
             case .core(let message): return message
-            case .decoding(let error): return "Could not read the core's response: \(error.localizedDescription)"
+            case .decoding(let error): return String(localized: "Could not read the core's response: \(error.localizedDescription)")
             }
         }
     }
@@ -57,6 +57,20 @@ enum CoreBridge {
               let string = String(data: json, encoding: .utf8) else { return "" }
         let data = string.withCString { take(diskmark_report($0)) }
         return String(decoding: data, as: UTF8.self)
+    }
+
+    /// The drive behind a volume device, or nil. Slow (about half a second): call it off the
+    /// main thread.
+    static func drive(device: String) -> DriveInfo? {
+        let data = device.withCString { take(diskmark_drive_json($0)) }
+        return try? decoder.decode(DriveInfo?.self, from: data)
+    }
+
+    /// Warnings for a benchmark of the volume at `mountPoint`. Runs pmset and tmutil: call it
+    /// off the main thread.
+    static func conditions(mountPoint: String) -> [Condition] {
+        let data = mountPoint.withCString { take(diskmark_conditions_json($0)) }
+        return (try? decoder.decode([Condition].self, from: data)) ?? []
     }
 
     static var coreVersion: String {

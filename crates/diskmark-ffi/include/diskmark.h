@@ -45,6 +45,15 @@ char *diskmark_run(const char *request_json,
                    diskmark_event_callback callback,
                    void *context);
 
+// The physical drive behind a volume device ("/dev/disk3s5") as JSON (model, interface,
+// health, temperature, throttling counters), or "null" when it is not known. Takes about
+// half a second (it runs diskutil and reads the drive); call it off the main thread.
+char *diskmark_drive_json(const char *device);
+
+// Warnings for a benchmark of the volume mounted at mount_point, as a JSON array of
+// {"kind": "low_power_mode" | "battery" | "snapshots", "count": n|null, "message": "..."}.
+char *diskmark_conditions_json(const char *mount_point);
+
 // Plain-text report (CrystalDiskMark "Copy" layout) for a `result` object as returned by
 // diskmark_run, possibly combined from several runs. Empty string if the JSON is invalid.
 char *diskmark_report(const char *result_json);

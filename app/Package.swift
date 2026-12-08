@@ -15,7 +15,12 @@ let package = Package(
         .executableTarget(
             name: "DiskMark",
             dependencies: ["CDiskMark"],
-            path: "Sources/DiskMark"
+            path: "Sources/DiskMark",
+            // The core reads drive data through DiskInfo's engine, which uses IOKit.
+            linkerSettings: [
+                .linkedFramework("IOKit"),
+                .linkedFramework("CoreFoundation"),
+            ]
         ),
     ]
 )

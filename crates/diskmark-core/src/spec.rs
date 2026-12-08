@@ -15,12 +15,15 @@ pub enum Access {
     Random,
 }
 
-/// Read or write.
+/// Read, write, or a mix of both (CrystalDiskMark's "Mix" column).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Direction {
     Read,
     Write,
+    /// Reads and writes interleaved at random, in the ratio set by
+    /// [`BenchmarkConfig::mix_read_percent`](crate::BenchmarkConfig::mix_read_percent).
+    Mix,
 }
 
 impl fmt::Display for Direction {
@@ -28,6 +31,7 @@ impl fmt::Display for Direction {
         f.write_str(match self {
             Direction::Read => "Read",
             Direction::Write => "Write",
+            Direction::Mix => "Mix",
         })
     }
 }

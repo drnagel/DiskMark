@@ -46,7 +46,11 @@ fn runs_and_cleans_up() {
             assert!(m.bytes_per_second > 0.0);
             assert!(m.mean_latency_us > 0.0);
             assert!(m.elapsed_secs >= 0.2);
+            assert!(m.p50_latency_us > 0.0 && m.p50_latency_us <= m.p99_latency_us);
+            assert!(m.p99_latency_us <= m.p999_latency_us);
+            assert!(m.p999_latency_us <= m.max_latency_us);
         }
+        assert!(r.mix.is_none());
     }
     let runs = events
         .iter()
@@ -73,7 +77,11 @@ fn runs_and_cleans_up() {
             ..
         }
     )));
-    assert!(matches!(events[0], Event::Preparing { written: 0, .. }));
+    let first = events
+        .iter()
+        .find(|e| !matches!(e, Event::DriveStatus { .. }))
+        .unwrap();
+    assert!(matches!(first, Event::Preparing { written: 0, .. }));
 
     assert_eq!(leftovers(&dir), 0, "test folder was not removed");
     let json = serde_json::to_string(&result).unwrap();
@@ -115,5 +123,36 @@ fn read_only_and_bad_target() {
         run(&config, &missing, &cancel, &mut |_| {}),
         Err(Error::InvalidTarget(_))
     ));
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn mix_runs_after_reads_and_writes() {
+    let dir = temp_dir("mix");
+    let cancel = AtomicBool::new(false);
+    let mut config = small_config();
+    config.runs = 1;
+    config.mix = true;
+    config.mix_read_percent = 50;
+    config.monitor_drive = false;
+    let mut events = Vec::new();
+    let result = run(&config, &dir, &cancel, &mut |e| events.push(e)).unwrap();
+    for r in &result.results {
+        let m = r.mix.expect("mix result");
+        assert!(m.ops > 0);
+    }
+    let last_started = events
+        .iter()
+        .filter_map(|e| match e {
+            Event::TestStarted { direction, .. } => Some(*direction),
+            _ => None,
+        })
+        .next_back();
+    assert_eq!(last_started, Some(Direction::Mix));
+    assert!(!events
+        .iter()
+        .any(|e| matches!(e, Event::DriveStatus { .. })));
+    assert!(result.drive.is_none());
+    assert_eq!(leftovers(&dir), 0);
     std::fs::remove_dir_all(&dir).unwrap();
 }

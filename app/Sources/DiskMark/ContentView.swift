@@ -1,11 +1,16 @@
 import SwiftUI
 
 /// The main window, laid out like CrystalDiskMark: settings row, then one row per test with
-/// a green button and Read / Write result cells, then a comment line.
+/// a green button and Read / Write (/ Mix) result cells, then warnings and a comment line.
 struct ContentView: View {
     @EnvironmentObject private var store: BenchmarkStore
 
     private var isRunning: Bool { store.running != nil }
+
+    /// 640 points with two result columns, wider with the mix column.
+    static func width(columns: Int) -> CGFloat {
+        columns > 2 ? 820 : 640
+    }
 
     var body: some View {
         VStack(spacing: 6) {
@@ -14,10 +19,11 @@ struct ContentView: View {
             ForEach(Array(store.tests.enumerated()), id: \.offset) { row, name in
                 testRow(row: row, name: name)
             }
+            warnings
             footer
         }
         .padding(8)
-        .frame(width: 640)
+        .frame(width: Self.width(columns: store.columns.count))
         .fixedSize(horizontal: false, vertical: true)
         .navigationTitle(store.windowTitle)
         .alert("DiskMark", isPresented: Binding(
@@ -46,50 +52,49 @@ struct ContentView: View {
             .keyboardShortcut(.return, modifiers: .command)
             .help("Run every test (⌘↩)")
 
-            VStack(spacing: 4) {
-                HStack(spacing: 6) {
-                    Picker("Runs", selection: $store.runs) {
-                        ForEach(1...9, id: \.self) { Text("\($0)").tag($0) }
-                    }
-                    .frame(width: 56)
-                    .help("Number of runs per test; the best one is kept")
-
-                    Picker("Test Size", selection: $store.testSize) {
-                        ForEach(Sizes.testSizes, id: \.self) { Text(Sizes.label($0)).tag($0) }
-                    }
-                    .frame(width: 84)
-                    .help("Size of the test file")
-
-                    Picker("Volume", selection: Binding(
-                        get: { store.selectedVolume?.id ?? "" },
-                        set: { store.selectedVolumeID = $0 }
-                    )) {
-                        ForEach(store.volumes) { v in
-                            Text(v.volume.summary).tag(v.id)
-                        }
-                    }
-                    .help("Volume to test")
-
-                    Picker("Unit", selection: $store.unit) {
-                        ForEach(DisplayUnit.allCases) { Text($0.label).tag($0) }
-                    }
-                    .frame(width: 76)
-                    .help("Unit of the results")
+            HStack(spacing: 6) {
+                Picker("Runs", selection: $store.runs) {
+                    ForEach(1...9, id: \.self) { Text("\($0)").tag($0) }
                 }
-                .labelsHidden()
-                .disabled(isRunning)
+                .frame(width: 56)
+                .help("Number of runs per test; the best one is kept")
+
+                Picker("Test Size", selection: $store.testSize) {
+                    ForEach(Sizes.testSizes, id: \.self) { Text(Sizes.label($0)).tag($0) }
+                }
+                .frame(width: 84)
+                .help("Size of the test file")
+
+                Picker("Volume", selection: Binding(
+                    get: { store.selectedVolume?.id ?? "" },
+                    set: { store.selectedVolumeID = $0 }
+                )) {
+                    ForEach(store.volumes) { v in
+                        Text(v.volume.summary).tag(v.id)
+                    }
+                }
+                .help("Volume to test")
+
+                Picker("Unit", selection: $store.unit) {
+                    ForEach(DisplayUnit.allCases) { Text($0.label).tag($0) }
+                }
+                .frame(width: 76)
+                .help("Unit of the results")
             }
+            .labelsHidden()
+            .disabled(isRunning)
         }
     }
 
     private var header: some View {
         HStack(spacing: 6) {
             Color.clear.frame(width: Theme.buttonWidth, height: 1)
-            ForEach(Direction.allCases, id: \.self) { d in
+            ForEach(store.columns, id: \.self) { d in
                 Text("\(d.title) (\(store.unit.label))")
                     .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(store.mode.includes(d) ? .primary : .tertiary)
+                    .foregroundStyle(store.measures(d) ? .primary : .tertiary)
                     .frame(maxWidth: .infinity)
+                    .help(d == .mix ? Text("Reads and writes mixed: \(MixRatio.label(store.mixRead))") : Text(""))
             }
         }
     }
@@ -115,32 +120,107 @@ struct ContentView: View {
             .frame(width: Theme.buttonWidth)
             .help("Run \(name) only")
 
-            ForEach(Direction.allCases, id: \.self) { d in
+            ForEach(store.columns, id: \.self) { d in
+                let m = store.value(row: row, d)
                 ValueCell(
-                    measurement: store.value(row: row, d),
+                    measurement: m,
                     unit: store.unit,
                     activeSince: store.active.flatMap { $0.row == row && $0.direction == d ? $0.runStarted : nil },
                     measureSecs: store.measureSecs
                 )
-                .opacity(store.mode.includes(d) ? 1 : 0.45)
+                .opacity(store.measures(d) ? 1 : 0.45)
+                .help(m.map { Text($0.latencySummary) } ?? Text(""))
             }
         }
         .frame(height: Theme.rowHeight)
     }
 
+    /// Low Power Mode, battery, snapshots, and thermal throttling during the last run.
+    @ViewBuilder
+    private var warnings: some View {
+        let items = warningItems
+        if !items.isEmpty {
+            HStack(spacing: 14) {
+                ForEach(items, id: \.text) { item in
+                    Label(item.text, systemImage: item.icon)
+                        .help(item.help)
+                }
+                Spacer(minLength: 0)
+            }
+            .font(.callout)
+            .foregroundStyle(Color.orange)
+            .lineLimit(1)
+            .padding(.horizontal, 4)
+        }
+    }
+
+    private struct WarningItem {
+        var icon: String
+        var text: String
+        var help: String
+    }
+
+    private var warningItems: [WarningItem] {
+        var items: [WarningItem] = []
+        if let report = store.lastDrive, report.throttled {
+            items.append(WarningItem(
+                icon: "thermometer.high",
+                text: String(localized: "The drive throttled \(Int(report.throttleEvents)) times"),
+                help: String(localized: "The drive slowed itself down to cool off during the test, so some results are lower than the drive's real speed.")
+            ))
+        }
+        if !isRunning {
+            for c in store.conditions {
+                let icon = c.kind == "snapshots" ? "clock.arrow.circlepath" : (c.kind == "battery" ? "battery.25" : "leaf")
+                items.append(WarningItem(icon: icon, text: c.localizedMessage, help: c.help))
+            }
+        }
+        return items
+    }
+
     private var footer: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: 8) {
             TextField("Comment", text: $store.comment)
                 .textFieldStyle(.roundedBorder)
                 .font(.system(size: 14))
-            if let v = store.selectedVolume {
-                Text("\(v.volume.fsType.uppercased()) · \(v.volume.device)")
+            driveLabel
+        }
+        .padding(.top, 2)
+    }
+
+    /// "APPLE SSD AP0256Z · 38 °C", or the file system and device when the drive is unknown.
+    @ViewBuilder
+    private var driveLabel: some View {
+        if let v = store.selectedVolume {
+            let fs = "\(v.volume.fsType.uppercased()) · \(v.volume.device)"
+            if let d = store.drive {
+                HStack(spacing: 6) {
+                    Text(d.model)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                    if let t = store.temperature {
+                        Text("\(t) °C")
+                            .monospacedDigit()
+                            .foregroundStyle(temperatureColor(t, drive: d))
+                    }
+                }
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .help("\(d.details)\n\(fs)\n\(v.targetDir)")
+            } else {
+                Text(fs)
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                     .help(v.targetDir)
             }
         }
-        .padding(.top, 2)
+    }
+
+    private func temperatureColor(_ t: Int, drive: DriveInfo) -> Color {
+        let warning = drive.warningTemperatureCelsius ?? 70
+        if t >= warning { return .red }
+        if t >= warning - 10 { return .orange }
+        return .secondary
     }
 }

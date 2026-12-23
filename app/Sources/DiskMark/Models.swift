@@ -7,6 +7,8 @@ struct Measurement: Codable, Equatable {
     var ops: UInt64
     var elapsedSecs: Double
     var bytesPerSecond: Double
+    /// Speed of the slowest run (nil or 0 in results of older versions).
+    var slowestBytesPerSecond: Double?
     var iops: Double
     var meanLatencyUs: Double
     var p50LatencyUs: Double?
@@ -87,6 +89,7 @@ struct BenchmarkResult: Codable {
     var startedUnix: UInt64
     var durationSecs: Double
     var drive: DriveReport?
+    var notices: [Notice]?
 }
 
 /// The physical drive behind a volume, read with DiskInfo's engine.
@@ -142,6 +145,7 @@ struct Condition: Codable, Equatable, Hashable {
         switch kind {
         case "low_power_mode": return String(localized: "Low Power Mode is on")
         case "battery": return String(localized: "Running on battery")
+        case "high_load": return String(localized: "The Mac is very busy")
         case "snapshots": return String(localized: "\(count ?? 0) local snapshots on this volume")
         default: return message
         }
@@ -151,8 +155,41 @@ struct Condition: Codable, Equatable, Hashable {
         switch kind {
         case "low_power_mode", "battery":
             return String(localized: "The Mac may run slower to save energy, which lowers results.")
+        case "high_load":
+            return String(localized: "Other programs are using the processor heavily, which can lower results.")
         case "snapshots":
             return String(localized: "With local Time Machine snapshots, overwritten blocks are kept, so writes can be slightly slower.")
+        default: return message
+        }
+    }
+}
+
+/// A sign that something disturbed a finished benchmark, reported by the core.
+struct Notice: Codable, Equatable, Hashable {
+    var kind: String
+    var tests: [String]
+    var megabytesPerSecond: Double?
+    var message: String
+
+    var localizedMessage: String {
+        switch kind {
+        case "drive_busy": return String(localized: "Other programs were using the drive")
+        case "slow_sequential": return String(localized: "Sequential results look too low")
+        case "unstable_runs": return String(localized: "Runs were very different")
+        default: return message
+        }
+    }
+
+    var help: String {
+        switch kind {
+        case "drive_busy":
+            return String(localized: "They moved up to \(Int(megabytesPerSecond ?? 0)) MB/s between tests, so results can be lower than the drive's real speed.")
+        case "slow_sequential":
+            return String(localized: "Large blocks were slower than small ones, which no drive does. Something probably held the test back: run it again.")
+                + "\n" + tests.joined(separator: "\n")
+        case "unstable_runs":
+            return String(localized: "The best run was more than twice as fast as the slowest one.")
+                + "\n" + tests.joined(separator: "\n")
         default: return message
         }
     }

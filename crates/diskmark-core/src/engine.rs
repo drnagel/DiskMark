@@ -15,6 +15,8 @@ use crate::config::{BenchmarkConfig, DataPattern};
 use crate::drive::{self, DriveReport};
 use crate::error::Error;
 use crate::latency::Histogram;
+use crate::notices::{self, Notice};
+use crate::priority;
 use crate::spec::{Access, Direction, TestSpec};
 use crate::testfile::TestFile;
 use crate::units::MIB;
@@ -32,6 +34,9 @@ pub struct Measurement {
     pub ops: u64,
     pub elapsed_secs: f64,
     pub bytes_per_second: f64,
+    /// Speed of the slowest run of the test; 0 in results saved by older versions.
+    #[serde(default)]
+    pub slowest_bytes_per_second: f64,
     pub iops: f64,
     /// Mean time per request, in microseconds.
     pub mean_latency_us: f64,
@@ -58,6 +63,7 @@ impl Measurement {
             ops,
             elapsed_secs: secs,
             bytes_per_second: bytes as f64 / secs,
+            slowest_bytes_per_second: bytes as f64 / secs,
             iops: ops as f64 / secs,
             mean_latency_us: if ops == 0 {
                 0.0
@@ -125,6 +131,9 @@ pub struct BenchmarkResult {
     /// The drive under the volume and its temperature during the benchmark, when known.
     #[serde(default)]
     pub drive: Option<DriveReport>,
+    /// Signs that something disturbed the benchmark.
+    #[serde(default)]
+    pub notices: Vec<Notice>,
 }
 
 /// Progress reported while the benchmark runs. Serializes as `{"type": "preparing", ...}`.
@@ -186,6 +195,7 @@ pub fn run(
         .map(|d| d.as_secs())
         .unwrap_or(0);
     let clock = Instant::now();
+    let _priority = priority::NormalDiskPriority::begin();
 
     let mut drive_report = if config.monitor_drive {
         drive::drive_for_device(&volume.device).map(DriveReport::new)
@@ -206,14 +216,19 @@ pub fn run(
 
     let mut results: Vec<TestResult> = config.tests.iter().map(|&s| TestResult::new(s)).collect();
 
+    let mut busy: Option<f64> = None;
     for direction in config.directions() {
         for (index, spec) in config.tests.iter().enumerate() {
-            wait(config.interval_secs, cancel, on_event)?;
+            let disk = drive_report.as_ref().map(|r| r.drive.bsd_name.as_str());
+            if let Some(others) = wait_and_watch(config.interval_secs, disk, cancel, on_event)? {
+                busy = Some(busy.map_or(others, |b| b.max(others)));
+            }
             on_event(Event::TestStarted {
                 test: index,
                 direction,
             });
             let mut best: Option<Measurement> = None;
+            let mut slowest = f64::INFINITY;
             for run in 1..=config.runs {
                 let m = measure(&test_file, spec, direction, config, cancel)?;
                 on_event(Event::RunCompleted {
@@ -222,11 +237,13 @@ pub fn run(
                     run,
                     measurement: m,
                 });
+                slowest = slowest.min(m.bytes_per_second);
                 if best.map_or(true, |b| m.bytes_per_second > b.bytes_per_second) {
                     best = Some(m);
                 }
             }
-            let best = best.expect("at least one run");
+            let mut best = best.expect("at least one run");
+            best.slowest_bytes_per_second = slowest;
             results[index].set(direction, best);
             on_event(Event::TestCompleted {
                 test: index,
@@ -239,6 +256,7 @@ pub fn run(
     }
     drop(test_file);
 
+    let notices = notices::find(&results, busy);
     Ok(BenchmarkResult {
         config: config.clone(),
         volume,
@@ -246,6 +264,7 @@ pub fn run(
         started_unix,
         duration_secs: clock.elapsed().as_secs_f64(),
         drive: drive_report,
+        notices,
     })
 }
 
@@ -259,6 +278,27 @@ fn check_drive(report: &mut Option<DriveReport>, on_event: &mut dyn FnMut(Event)
             });
         }
     }
+}
+
+/// The pause before a test. The benchmark does no I/O meanwhile, so whatever the drive
+/// transfers comes from other programs: returns that traffic in bytes per second, when the
+/// disk is known and the pause is long enough to tell.
+fn wait_and_watch(
+    secs: f64,
+    disk: Option<&str>,
+    cancel: &AtomicBool,
+    on_event: &mut dyn FnMut(Event),
+) -> Result<Option<f64>, Error> {
+    let disk = disk.filter(|_| secs >= 1.0);
+    let before = disk.and_then(notices::disk_traffic);
+    let start = Instant::now();
+    wait(secs, cancel, on_event)?;
+    let elapsed = start.elapsed().as_secs_f64();
+    let after = disk.and_then(notices::disk_traffic);
+    Ok(match (before, after) {
+        (Some(b), Some(a)) => Some((a - b).max(0.0) / elapsed),
+        _ => None,
+    })
 }
 
 fn wait(secs: f64, cancel: &AtomicBool, on_event: &mut dyn FnMut(Event)) -> Result<(), Error> {
@@ -466,6 +506,7 @@ fn measure(
 fn worker(p: &RunParams<'_>, index: u64) -> io::Result<WorkerStats> {
     use std::os::unix::fs::FileExt;
 
+    priority::prepare_worker();
     let bs = p.spec.block_size;
     let mut buf = AlignedBuf::new(bs as usize);
     let mut rng = Rng::seeded(index + 1);

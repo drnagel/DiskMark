@@ -18,7 +18,7 @@ struct DiskMarkApp: App {
             HistoryView(history: store.history)
                 .environmentObject(store)
         }
-        .defaultSize(width: 720, height: 560)
+        .defaultSize(width: 780, height: 560)
     }
 }
 

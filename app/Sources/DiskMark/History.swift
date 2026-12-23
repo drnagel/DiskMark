@@ -1,6 +1,7 @@
 import AppKit
 import Foundation
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// One finished benchmark, kept in the history.
 struct HistoryEntry: Codable, Identifiable, Equatable {
@@ -139,6 +140,8 @@ struct HistoryView: View {
     @State private var driveFilter = ""
     @State private var selection = Set<HistoryEntry.ID>()
     @State private var confirmClear = false
+    @State private var comparing = false
+    @State private var exportError: String?
 
     private var shown: [HistoryEntry] {
         driveFilter.isEmpty ? history.entries : history.entries.filter { $0.driveKey == driveFilter }
@@ -186,6 +189,12 @@ struct HistoryView: View {
                     .font(.callout)
                     .foregroundStyle(.secondary)
                 Spacer()
+                Button("Compare") { comparing = true }
+                    .disabled(comparison == nil)
+                    .help("Compares the two selected results, or the selected one with the previous result of its drive")
+                Button("Export CSV…") { exportCSV() }
+                    .disabled(shown.isEmpty)
+                    .help("Saves the selected results, or all those shown, for a spreadsheet")
                 Button("Copy Report") { copy(selectedEntries.first) }
                     .disabled(selectedEntries.count != 1)
                 Button("Delete") { history.remove(selection) }
@@ -195,7 +204,19 @@ struct HistoryView: View {
             }
             .padding(10)
         }
-        .frame(minWidth: 620, minHeight: 380)
+        .frame(minWidth: 720, minHeight: 380)
+        // What is no longer shown must not be compared, exported or deleted.
+        .onChange(of: driveFilter) { _ in selection = [] }
+        .sheet(isPresented: $comparing) {
+            if let pair = comparison {
+                CompareView(pair.0, pair.1, unit: store.unit)
+            }
+        }
+        .alert("DiskMark", isPresented: Binding(get: { exportError != nil }, set: { if !$0 { exportError = nil } })) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(exportError ?? "")
+        }
         .confirmationDialog("Delete all saved results?", isPresented: $confirmClear) {
             Button("Delete All", role: .destructive) { history.removeAll() }
         } message: {
@@ -207,11 +228,38 @@ struct HistoryView: View {
         history.entries.filter { selection.contains($0.id) }
     }
 
+    /// The two selected results, or the selected one and the latest earlier result of the same
+    /// drive that has a test in common.
+    private var comparison: (HistoryEntry, HistoryEntry)? {
+        let chosen = selectedEntries
+        if chosen.count == 2 { return (chosen[0], chosen[1]) }
+        guard chosen.count == 1, let entry = chosen.first else { return nil }
+        let tests = Set(entry.rows.map(\.name))
+        let earlier = history.entries.filter {
+            $0.driveKey == entry.driveKey && $0.date < entry.date && !tests.isDisjoint(with: $0.rows.map(\.name))
+        }
+        return earlier.max { $0.date < $1.date }.map { ($0, entry) }
+    }
+
     @ViewBuilder
     private func menu(for entry: HistoryEntry) -> some View {
         Button("Copy Report") { copy(entry) }
         Divider()
         Button("Delete") { history.remove([entry.id]) }
+    }
+
+    private func exportCSV() {
+        let entries = selectedEntries.isEmpty ? shown : selectedEntries
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [.commaSeparatedText]
+        panel.nameFieldStringValue = "DiskMark-History.csv"
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+            // The byte order mark makes Excel read accents correctly.
+            try ("\u{FEFF}" + HistoryCSV.text(entries)).write(to: url, atomically: true, encoding: .utf8)
+        } catch {
+            exportError = error.localizedDescription
+        }
     }
 
     private func copy(_ entry: HistoryEntry?) {

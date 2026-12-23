@@ -74,7 +74,7 @@ pub fn volume_summary(v: &VolumeInfo) -> String {
 ///
 /// ```text
 ///                   Read (MB/s)   Write (MB/s)
-///   SEQ1M  Q8T1         6823.41        6105.88
+///   SEQ1M   Q8T1        6823.41        6105.88
 /// ```
 pub fn grid(result: &BenchmarkResult, unit: Unit) -> String {
     let mut out = String::new();
@@ -90,7 +90,7 @@ pub fn grid(result: &BenchmarkResult, unit: Unit) -> String {
     }
     let _ = writeln!(out, "{}", header.trim_end());
     for r in &result.results {
-        let mut line = format!("{:<7}{:<7}", r.spec.short_name(), r.spec.qt());
+        let mut line = format!("{:<8}{:<6}", r.spec.short_name(), r.spec.qt());
         for &(dir, width) in &columns {
             let cell = r
                 .get(dir)
@@ -221,6 +221,9 @@ pub fn text_report(result: &BenchmarkResult) -> String {
             );
         }
     }
+    for n in &result.notices {
+        let _ = writeln!(out, "   Note: {}", n.message);
+    }
     let _ = writeln!(out, "   Data: {data}");
     let _ = writeln!(
         out,
@@ -266,6 +269,7 @@ mod tests {
             ops: 0,
             elapsed_secs: 5.0,
             bytes_per_second: mbps * 1e6,
+            slowest_bytes_per_second: mbps * 1e6,
             iops,
             mean_latency_us: lat,
             p50_latency_us: lat * 0.9,
@@ -301,6 +305,7 @@ mod tests {
             started_unix: 0,
             duration_secs: 240.0,
             drive: None,
+            notices: Vec::new(),
         }
     }
 
@@ -321,7 +326,7 @@ mod tests {
         let g = grid(&sample(), Unit::MBps);
         let lines: Vec<&str> = g.lines().collect();
         assert_eq!(lines[0], "                  Read (MB/s)    Write (MB/s)");
-        assert_eq!(lines[1], "SEQ1M  Q8T1           6823.41           41.03");
+        assert_eq!(lines[1], "SEQ1M   Q8T1          6823.41           41.03");
         assert_eq!(lines.len(), 5);
         assert!(grid(&sample(), Unit::Iops).contains("10017.0"));
     }

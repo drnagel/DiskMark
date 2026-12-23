@@ -1,5 +1,5 @@
 //! Things that lower results and are worth a warning before a benchmark: Low Power Mode,
-//! running on battery, and local APFS snapshots on the volume (copy-on-write slows writes).
+//! running on battery, a very busy Mac, and local APFS snapshots on the volume (copy-on-write slows writes).
 
 use std::process::Command;
 
@@ -10,6 +10,8 @@ use serde::{Deserialize, Serialize};
 pub enum ConditionKind {
     LowPowerMode,
     Battery,
+    /// More work is waiting for the processor than it has cores.
+    HighLoad,
     Snapshots,
 }
 
@@ -43,6 +45,18 @@ pub fn check(mount_point: &str) -> Vec<Condition> {
             });
         }
     }
+    if let Some(load) = load_average() {
+        let cores = std::thread::available_parallelism().map_or(1, |n| n.get());
+        if load > cores as f64 {
+            found.push(Condition {
+                kind: ConditionKind::HighLoad,
+                count: None,
+                message: format!(
+                    "The Mac is very busy (load {load:.0} on {cores} cores), which can lower results."
+                ),
+            });
+        }
+    }
     // The startup disk's Data volume is listed by tmutil under "/".
     let target = if mount_point == "/System/Volumes/Data" {
         "/"
@@ -70,6 +84,13 @@ fn run(program: &str, args: &[&str]) -> Option<String> {
     out.status
         .success()
         .then(|| String::from_utf8_lossy(&out.stdout).into_owned())
+}
+
+/// Load average of the last minute.
+fn load_average() -> Option<f64> {
+    let mut load = [0.0f64; 1];
+    // SAFETY: the buffer holds the one value asked for.
+    (unsafe { libc::getloadavg(load.as_mut_ptr(), 1) } == 1).then_some(load[0])
 }
 
 /// `pmset -g`: " lowpowermode 1", or on some Macs " powermode 1" (1 = Low Power).

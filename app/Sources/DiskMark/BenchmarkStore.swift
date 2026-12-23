@@ -82,6 +82,8 @@ final class BenchmarkStore: ObservableObject {
     @Published private(set) var conditions: [Condition] = []
     /// How the drive behaved during the last run (heating, throttling).
     @Published private(set) var lastDrive: DriveReport?
+    /// Signs that something disturbed the last run.
+    @Published private(set) var notices: [Notice] = []
     @Published var comment = ""
     @Published var errorMessage: String?
 
@@ -93,6 +95,10 @@ final class BenchmarkStore: ObservableObject {
     private var lastStarted: UInt64 = 0
     private var currentRun: BenchmarkRun?
     private var driveGeneration = 0
+    private var lastFinished = Date.distantPast
+    /// Held while a benchmark runs, so macOS does not put the app to sleep (App Nap) or slow
+    /// its disk requests when the window is covered, and the Mac does not go to sleep.
+    private var activity: NSObjectProtocol?
 
     init() {
         let d = UserDefaults.standard
@@ -122,6 +128,10 @@ final class BenchmarkStore: ObservableObject {
         // Low Power Mode and the power source change while the app is open.
         let local = NotificationCenter.default
         local.addObserver(forName: .NSProcessInfoPowerStateDidChange, object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor in self?.refreshDrive() }
+        }
+        // The load of the Mac changes all the time: look again when the user comes back.
+        local.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
             Task { @MainActor in self?.refreshDrive() }
         }
     }
@@ -178,6 +188,7 @@ final class BenchmarkStore: ObservableObject {
         mix = Array(repeating: nil, count: tests.count)
         specs = Array(repeating: nil, count: tests.count)
         lastDrive = nil
+        notices = []
     }
 
     func refreshVolumes() {
@@ -204,10 +215,12 @@ final class BenchmarkStore: ObservableObject {
             let found = CoreBridge.conditions(mountPoint: mountPoint)
             await MainActor.run { [weak self] in
                 guard let self, generation == self.driveGeneration, self.running == nil else { return }
-                if self.drive?.bsdName != info?.bsdName { self.lastDrive = nil }
+                if self.drive?.bsdName != info?.bsdName { self.lastDrive = nil; self.notices = [] }
                 self.drive = info
                 self.temperature = info?.temperatureCelsius
-                self.conditions = found
+                // Right after a benchmark the load is the benchmark's own.
+                let ownLoad = Date().timeIntervalSince(self.lastFinished) < 120
+                self.conditions = found.filter { !(ownLoad && $0.kind == "high_load") }
             }
         }
     }
@@ -272,6 +285,8 @@ final class BenchmarkStore: ObservableObject {
         currentRun = run
         running = target
         lastDrive = nil
+        notices = []
+        activity = ProcessInfo.processInfo.beginActivity(options: .userInitiated, reason: "Measuring a drive")
         status = String(localized: "Starting...")
         let targetDir = volume.targetDir
 
@@ -347,6 +362,9 @@ final class BenchmarkStore: ObservableObject {
     }
 
     private func finish(_ outcome: Result<RunEnvelope, Error>, rows: [Int]) {
+        if let activity { ProcessInfo.processInfo.endActivity(activity) }
+        activity = nil
+        lastFinished = Date()
         currentRun = nil
         running = nil
         active = nil
@@ -360,6 +378,7 @@ final class BenchmarkStore: ObservableObject {
                 lastVolume = result.volume
                 lastStarted = result.startedUnix
                 lastDrive = result.drive
+                notices = result.notices ?? []
                 if let report = result.drive {
                     drive = report.drive
                     temperature = report.endTemperatureCelsius ?? temperature
@@ -396,7 +415,7 @@ final class BenchmarkStore: ObservableObject {
         config.mix = results.contains { $0.mix != nil }
         config.mixReadPercent = mixRead
         return BenchmarkResult(config: config, volume: volume, results: results, startedUnix: lastStarted,
-                               durationSecs: 0, drive: lastDrive)
+                               durationSecs: 0, drive: lastDrive, notices: notices)
     }
 
     /// Text report of every result shown in the window, plus the comment.

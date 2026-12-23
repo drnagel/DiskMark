@@ -21,7 +21,7 @@ A free, open-source disk benchmark for macOS, inspired by CrystalDiskMark.
 
 <br>
 
-<img src="docs/screenshots/light-nvme.png" width="640" alt="DiskMark with the NVMe SSD tests on the internal SSD of a Mac">
+<img src="docs/screenshots/light-mix.png" width="720" alt="DiskMark with read, write and mix results of an external SSD">
 
 </div>
 
@@ -34,18 +34,18 @@ Thunderbolt drives, SD cards and network shares.
 
 <table>
   <tr>
-    <td width="33%" align="center"><img src="docs/screenshots/dark-default.png" alt="Default tests in dark mode"></td>
+    <td width="33%" align="center"><img src="docs/screenshots/dark-mix.png" alt="Read, write and mix results in dark mode"></td>
     <td width="33%" align="center"><img src="docs/screenshots/dark-running.png" alt="A test in progress, with the Stop button"></td>
-    <td width="33%" align="center"><img src="docs/screenshots/light-iops.png" alt="Results in IOPS"></td>
+    <td width="33%" align="center"><img src="docs/screenshots/compare.png" alt="Two results of the same drive compared"></td>
   </tr>
   <tr>
-    <td align="center"><b>Dark mode</b><br><sub>The four default tests</sub></td>
+    <td align="center"><b>Dark mode</b><br><sub>Read, write and mix, with the drive's temperature</sub></td>
     <td align="center"><b>Live progress</b><br><sub>Current test outlined, Stop at any time</sub></td>
-    <td align="center"><b>Any unit</b><br><sub>MB/s, GB/s, IOPS or latency in μs</sub></td>
+    <td align="center"><b>Compare</b><br><sub>Two results side by side, in any unit</sub></td>
   </tr>
 </table>
 
-<sub>Screenshots taken on a Mac's internal SSD with a 256 MiB test file and one run per test.</sub>
+<sub>Screenshots taken with an external NVMe SSD, a 256 MiB test file and two runs per test.</sub>
 
 > [!NOTE]
 > DiskMark is an independent project, **not affiliated with or endorsed by CrystalDiskMark**
@@ -78,6 +78,10 @@ Thunderbolt drives, SD cards and network shares.
 - **Writes really reach the drive**: each write run ends with `F_FULLFSYNC`, inside the timed part.
 - **Best of N runs**, with a pause before each test so the drive can cool down.
 - **Latency percentiles** for every test (median, p99, p99.9, maximum), not just the mean.
+- **No App Nap, no low priority**: macOS can hold back the disk requests of an app whose
+  window is covered. DiskMark asks it not to while a test runs, and keeps the Mac awake.
+- **It tells you when a result is suspicious**: other programs were using the drive, runs
+  were very different from each other, or large blocks came out slower than small ones.
 
 ### 🌡️ The drive, not just the volume
 - The **drive model and temperature** under the comment line, read with the engine of
@@ -85,7 +89,7 @@ Thunderbolt drives, SD cards and network shares.
 - A warning when the drive **throttled** (slowed itself down to cool off) during the test,
   so you know when results are lower than its real speed.
 - Warnings before you start for things that lower results: **Low Power Mode**, **running on
-  battery** and **local Time Machine snapshots** on the volume.
+  battery**, a **very busy Mac** and **local Time Machine snapshots** on the volume.
 
 ### 💽 Any volume, nothing left behind
 - Internal SSD, USB / Thunderbolt drives, SD cards and network shares. The list updates when
@@ -101,6 +105,8 @@ Thunderbolt drives, SD cards and network shares.
   or dark mode, ready to post.
 - **History** (⌘Y): every finished benchmark is saved, grouped by drive, so you can compare
   a drive with itself over time. Kept on your Mac only.
+- **Compare** two results side by side, with the change in percent, and **Export CSV…** for a
+  spreadsheet, both in the History window.
 - The `diskmark` command gives the same report, or JSON, for scripts.
 
 ### 🌍 English and Spanish
@@ -118,6 +124,17 @@ Thunderbolt drives, SD cards and network shares.
    ```bash
    xattr -dr com.apple.quarantine /Applications/DiskMark.app
    ```
+
+### With Homebrew
+
+```bash
+brew tap drnagel/diskmark https://github.com/drnagel/DiskMark
+brew install --cask drnagel/diskmark/diskmark
+```
+
+The first start is the same as in step 3.
+
+### For scripts
 
 Every release also has **DiskMark.zip** with the same app. For scripts and installers, the
 newest build is always at
@@ -220,8 +237,10 @@ macOS details:
 - **SSD wear.** A default run writes several GB. Avoid running very large tests often.
 - **Small test sizes** fit in the SSD's fast cache (SLC cache) and give higher numbers than
   long transfers, exactly as on Windows.
-- **Power and heat.** Low Power Mode, running on battery and a hot drive lower results.
-  DiskMark warns about the first two before a test and about thermal throttling after it.
+- **Power, heat and other programs.** Low Power Mode, running on battery, a busy Mac and a hot
+  drive lower results. DiskMark warns about the first three before a test and about thermal
+  throttling after it. Other programs' use of the drive is measured in the pauses between
+  tests, so it is not seen with an interval time of 0 or on drives macOS does not describe.
 - **Drive data** (model, temperature, throttling) is available for NVMe drives, internal or
   in a Thunderbolt / USB4 enclosure. Through USB bridges macOS usually reports no
   temperature, so only the volume's details are shown.
@@ -271,13 +290,16 @@ is enough to run it on the Mac that built it. To keep it, drag `dist/DiskMark.ap
 ```text
 crates/
   diskmark-core/   Library: test definitions, test file, I/O workers, latency histogram,
-                   drive data (via diskinfo-core), warnings, reports (no UI)
+                   drive data (via diskinfo-core), warnings, notices, reports (no UI)
   diskmark-cli/    The `diskmark` command
   diskmark-ffi/    C interface (static library + header) used by the app
 app/               SwiftUI app (Swift package)
 scripts/
   build-app.sh     Builds and bundles dist/DiskMark.app (and optionally the zip and dmg)
   make-icon.swift  Draws the app icon from code
+  update-cask.sh   Points the Homebrew cask at a release (used by the release workflow)
+Casks/
+  diskmark.rb      Homebrew cask
 docs/
   ROADMAP.md       Planned phases
 ```
@@ -294,6 +316,7 @@ The command and the app call the same Rust core, so they always measure the same
 | 2 | Native SwiftUI app with a CrystalDiskMark-style window | ✅ Done |
 | 3 | Mix test, drive temperature and throttling (via DiskInfo's engine), warnings, latency percentiles | ✅ Done |
 | 4 | Save as image, history, Spanish, Developer ID signing and notarization (ready, needs an Apple Developer account) | ✅ Done |
+| 5 | Reliable results (no App Nap, notices when something disturbs a test), comparison, CSV, Homebrew | ✅ Done |
 
 Details in [docs/ROADMAP.md](docs/ROADMAP.md).
 

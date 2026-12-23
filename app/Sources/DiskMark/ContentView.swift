@@ -135,22 +135,28 @@ struct ContentView: View {
         .frame(height: Theme.rowHeight)
     }
 
-    /// Low Power Mode, battery, snapshots, and thermal throttling during the last run.
+    /// Low Power Mode, battery, load, snapshots, and what went wrong during the last run.
     @ViewBuilder
     private var warnings: some View {
         let items = warningItems
         if !items.isEmpty {
-            HStack(spacing: 14) {
-                ForEach(items, id: \.text) { item in
-                    Label(item.text, systemImage: item.icon)
-                        .help(item.help)
-                }
-                Spacer(minLength: 0)
+            // Side by side when they fit, else one per line.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 14) { warningLabels(items) }
+                VStack(alignment: .leading, spacing: 2) { warningLabels(items) }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
             .font(.callout)
             .foregroundStyle(Color.orange)
             .lineLimit(1)
             .padding(.horizontal, 4)
+        }
+    }
+
+    private func warningLabels(_ items: [WarningItem]) -> some View {
+        ForEach(items, id: \.text) { item in
+            Label(item.text, systemImage: item.icon)
+                .help(item.help)
         }
     }
 
@@ -169,9 +175,18 @@ struct ContentView: View {
                 help: String(localized: "The drive slowed itself down to cool off during the test, so some results are lower than the drive's real speed.")
             ))
         }
+        for n in store.notices {
+            items.append(WarningItem(icon: "exclamationmark.triangle", text: n.localizedMessage, help: n.help))
+        }
         if !isRunning {
             for c in store.conditions {
-                let icon = c.kind == "snapshots" ? "clock.arrow.circlepath" : (c.kind == "battery" ? "battery.25" : "leaf")
+                let icon: String
+                switch c.kind {
+                case "snapshots": icon = "clock.arrow.circlepath"
+                case "battery": icon = "battery.25"
+                case "high_load": icon = "gauge.high"
+                default: icon = "leaf"
+                }
                 items.append(WarningItem(icon: icon, text: c.localizedMessage, help: c.help))
             }
         }

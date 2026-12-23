@@ -275,6 +275,9 @@ fn main() -> ExitCode {
                 );
             }
         }
+        for n in &result.notices {
+            println!("Warning: {}", n.message);
+        }
         if args.latency {
             println!();
             print!("{}", report::latency_table(&result));

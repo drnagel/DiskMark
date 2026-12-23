@@ -34,3 +34,12 @@
 - Developer ID signing and notarization: `scripts/build-app.sh --notarize` and the release
   workflow do it when a Developer ID certificate and Apple ID are configured (repository
   secrets); until then releases stay signed ad hoc.
+
+## Phase 5 — trustworthy and easy to compare ✅
+
+- Normal disk priority and no App Nap while a test runs; the Mac stays awake
+  ([issue 1](https://github.com/drnagel/DiskMark/issues/1)).
+- Warning before a test when the Mac is very busy. Notices after it when other programs used
+  the drive, runs were very different, or large blocks were slower than small ones.
+- Compare two results of the history; export the history as CSV.
+- Homebrew cask in this repository, updated by the release workflow.

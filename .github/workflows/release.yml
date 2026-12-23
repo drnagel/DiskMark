@@ -110,3 +110,16 @@ jobs:
             dist/DiskMark.zip dist/DiskMark.zip.sha256 \
             --title "DiskMark ${GITHUB_REF_NAME}" \
             --notes-file notes.md
+
+      - name: Update the Homebrew cask
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha="$(cut -d' ' -f1 dist/DiskMark.zip.sha256)"
+          git fetch origin main
+          git checkout -B main origin/main
+          scripts/update-cask.sh "${GITHUB_REF_NAME#v}" "$sha"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Homebrew cask: ${GITHUB_REF_NAME}" Casks/diskmark.rb
+          git push origin main

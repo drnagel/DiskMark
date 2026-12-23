@@ -126,7 +126,7 @@ dependencies = [
 
 [[package]]
 name = "diskmark-cli"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "clap",
  "diskmark-core",
@@ -136,7 +136,7 @@ dependencies = [
 
 [[package]]
 name = "diskmark-core"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "diskinfo-core",
  "libc",
@@ -146,7 +146,7 @@ dependencies = [
 
 [[package]]
 name = "diskmark-ffi"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "diskmark-core",
  "serde",

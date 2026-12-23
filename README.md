@@ -297,6 +297,7 @@ app/               SwiftUI app (Swift package)
 scripts/
   build-app.sh     Builds and bundles dist/DiskMark.app (and optionally the zip and dmg)
   make-icon.swift  Draws the app icon from code
+  make-social-preview.swift  Draws docs/images/social-preview.png (link preview image)
   update-cask.sh   Points the Homebrew cask at a release (used by the release workflow)
 Casks/
   diskmark.rb      Homebrew cask

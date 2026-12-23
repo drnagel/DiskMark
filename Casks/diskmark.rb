@@ -1,7 +1,7 @@
 # Updated by .github/workflows/release.yml on every release (scripts/update-cask.sh).
 cask "diskmark" do
-  version "0.3.0"
-  sha256 "b3d4e317f36ce1cd5f1101a3173078e676a52c96fc6cb7dc130e3d8988e3e380"
+  version "0.4.0"
+  sha256 "12cb38e418bcde64ab64795f130aa76293023b114f56f5663f7a113ae92cf44e"
 
   url "https://github.com/drnagel/DiskMark/releases/download/v#{version}/DiskMark.zip"
   name "DiskMark"
